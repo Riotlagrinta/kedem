@@ -1,0 +1,23 @@
+{
+  "name": "@kedem/data-scripts",
+  "version": "0.1.0",
+  "description": "Scripts de génération des données bibliques Kédem",
+  "type": "module",
+  "scripts": {
+    "generate": "tsx generate-data.ts fr",
+    "generate:fr": "tsx generate-data.ts fr",
+    "generate:en": "tsx generate-data.ts en",
+    "lint": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@kedem/shared": "file:../../apps/shared"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.7.0",
+    "typescript": "^5.4.0",
+    "vitest": "^1.4.0"
+  },
+  "private": true
+}

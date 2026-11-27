@@ -1,0 +1,20 @@
+{
+  "name": "kedem",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "install:all": "npm install --prefix apps/shared && npm install --prefix data/scripts && npm install --prefix apps/pwa",
+    "build:shared": "npm run build --prefix apps/shared",
+    "build:pwa": "npm run build --prefix apps/pwa",
+    "dev:pwa": "npm run dev --prefix apps/pwa",
+    "data:generate": "npm run generate --prefix data/scripts",
+    "data:generate:fr": "npm run generate:fr --prefix data/scripts",
+    "data:generate:en": "npm run generate:en --prefix data/scripts",
+    "lint": "npm run lint --prefix apps/shared && npm run lint --prefix apps/pwa && npm run lint --prefix data/scripts",
+    "test": "npm run test --prefix apps/shared && npm run test --prefix apps/pwa && npm run test --prefix data/scripts",
+    "doctor": "python apps/doctor.py"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}

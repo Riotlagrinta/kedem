@@ -1,0 +1,15 @@
+node_modules/
+.next/
+dist/
+.env
+.env.local
+apps/android/local.properties
+apps/android/.gradle/
+apps/android/build/
+apps/android/app/build/
+data/output/
+apps/pwa/public/bible/
+apps/android/app/src/main/assets/*.sqlite
+apps/android/app/src/main/assets/*.schema.sql
+__pycache__/
+.vercel/

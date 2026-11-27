@@ -1,0 +1,126 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { Bell, BookOpen, Sun, User } from 'lucide-react';
+import { getLiturgicalDay } from '@kedem/shared';
+import {
+  createDefaultPrefs,
+  ensureStarterVerses,
+  loadReminderPrefs,
+  saveReminderPrefs,
+  type LocalReminderPrefs,
+} from '@/lib/db';
+import { TodayTab } from './TodayTab';
+import { BibleTab } from './BibleTab';
+import { RemindersTab } from './RemindersTab';
+import { ProfileTab } from './ProfileTab';
+
+type TabKey = 'today' | 'bible' | 'reminders' | 'profile';
+
+export function KedemShell() {
+  const [activeTab, setActiveTab] = useState<TabKey>('today');
+  const [prefs, setPrefs] = useState<LocalReminderPrefs>(() => createDefaultPrefs());
+  const liturgy = useMemo(() => getLiturgicalDay(new Date()), []);
+
+  useEffect(() => {
+    void ensureStarterVerses();
+    void loadReminderPrefs().then((loaded) => {
+      setPrefs(loaded);
+      document.documentElement.dataset.ambiance = loaded.ambiance;
+    });
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    }
+  }, []);
+
+  async function handleSavePrefs(next: LocalReminderPrefs) {
+    setPrefs(next);
+    document.documentElement.dataset.ambiance = next.ambiance;
+    await saveReminderPrefs(next);
+  }
+
+  return (
+    <div className="kedem-viewport">
+      <svg className="kedem-stars" viewBox="0 0 390 812" fill="none" aria-hidden="true">
+        <circle cx="54" cy="68" r="1.4" fill="#FFF3CC" opacity="0.75" />
+        <circle cx="118" cy="42" r="1" fill="#DCE8FF" opacity="0.6" />
+        <circle cx="294" cy="58" r="1.5" fill="#FFE79E" opacity="0.85" />
+        <circle cx="342" cy="112" r="1.1" fill="#FFF3CC" opacity="0.65" />
+        <circle cx="38" cy="186" r="1.2" fill="#DCE8FF" opacity="0.55" />
+        <circle cx="358" cy="240" r="1.3" fill="#FFE79E" opacity="0.7" />
+        <circle cx="72" cy="705" r="1.5" fill="#FFE79E" opacity="0.8" />
+        <circle cx="315" cy="730" r="1.2" fill="#DCE8FF" opacity="0.65" />
+      </svg>
+
+      <main className="kedem-container">
+        <header className="kedem-header">
+          <div className="kedem-brand">
+            <div className="kedem-mark" aria-hidden="true">
+              ק
+            </div>
+            <div>
+              <h1 className="kedem-title">Kédem</h1>
+              <p className="kedem-subtitle">L’Orient • 73 Livres Hors-ligne</p>
+            </div>
+          </div>
+        </header>
+
+        {activeTab === 'today' && (
+          <TodayTab
+            liturgy={liturgy}
+            language={prefs.language}
+            viewMode={prefs.liturgyViewMode}
+            onChangeViewMode={(liturgyViewMode) => void handleSavePrefs({ ...prefs, liturgyViewMode })}
+          />
+        )}
+        {activeTab === 'bible' && (
+          <BibleTab
+            language={prefs.language}
+            fontSize={prefs.fontSize}
+            onChangeFontSize={(fontSize) => void handleSavePrefs({ ...prefs, fontSize })}
+          />
+        )}
+        {activeTab === 'reminders' && <RemindersTab prefs={prefs} onSavePrefs={handleSavePrefs} />}
+        {activeTab === 'profile' && <ProfileTab prefs={prefs} onSavePrefs={handleSavePrefs} />}
+      </main>
+
+      <div className="kedem-tabbar-wrap">
+        <nav className="kedem-tabbar" aria-label="Navigation principale">
+          <button
+            type="button"
+            className={`kedem-tab-btn ${activeTab === 'today' ? 'active' : ''}`}
+            onClick={() => setActiveTab('today')}
+          >
+            <Sun size={18} />
+            <span>Aujourd’hui</span>
+          </button>
+          <button
+            type="button"
+            className={`kedem-tab-btn ${activeTab === 'bible' ? 'active' : ''}`}
+            onClick={() => setActiveTab('bible')}
+          >
+            <BookOpen size={18} />
+            <span>Bible</span>
+          </button>
+          <button
+            type="button"
+            className={`kedem-tab-btn ${activeTab === 'reminders' ? 'active' : ''}`}
+            onClick={() => setActiveTab('reminders')}
+          >
+            <Bell size={18} />
+            <span>Rappels</span>
+          </button>
+          <button
+            type="button"
+            className={`kedem-tab-btn ${activeTab === 'profile' ? 'active' : ''}`}
+            onClick={() => setActiveTab('profile')}
+          >
+            <User size={18} />
+            <span>Profil</span>
+          </button>
+        </nav>
+      </div>
+    </div>
+  );
+}

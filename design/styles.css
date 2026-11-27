@@ -1,0 +1,1026 @@
+/* ==========================================================================
+   KÉDEM — Design System & Tokens (Aube d'Orient + iOS Liquid Glass)
+   ========================================================================== */
+
+:root {
+  /* Palette brute — Soleil d'Orient (Mode Clair jaune doux anti-fatigue) */
+  --aube-pierre: #F9F2DA;
+  --aube-carte: #FFFDF5;
+  --aube-surface-alt: #EFE5C4;
+  --encre-basalte: #221B10;
+  --ardoise-douce: #635640;
+  --lapis-orient: #1D3F8F;
+  --or-encens: #8F5C10;
+  --or-doux: #F4E6BD;
+  --vert-ordinaire: #1F6B46;
+  --vert-fond: #E1EFE2;
+
+  /* Rôles sémantiques — Soleil d'Orient (défaut) */
+  --fond-app: var(--aube-pierre);
+  --fond-page: #EFE7CE;
+  --surface: var(--aube-carte);
+  --surface-douce: var(--aube-surface-alt);
+  --texte: var(--encre-basalte);
+  --texte-doux: var(--ardoise-douce);
+  --accent: var(--lapis-orient);
+  --sur-accent: #FFFDF5;
+  --liturgie: var(--or-encens);
+  --liturgie-fond: var(--or-doux);
+  --filet: rgba(34, 27, 16, 0.10);
+
+  /* Liquid Glass — verre lumineux sur lumière solaire douce */
+  --verre-fond: rgba(255, 253, 245, 0.72);
+  --verre-fond-fort: rgba(255, 253, 245, 0.86);
+  --verre-bord-haut: rgba(255, 255, 255, 0.96);
+  --verre-bord-bas: rgba(34, 27, 16, 0.10);
+  --verre-ombre: 0 12px 34px rgba(72, 54, 18, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+  --verre-blur: blur(22px) saturate(175%);
+
+  /* Typographie dynamique (pilotée par [data-font-pair]) */
+  --font-serif: "Literata", Georgia, serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+
+  /* Rayons & Espacements */
+  --r-carte: 20px;
+  --r-moyen: 14px;
+  --r-pilule: 999px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Ambiance 2 : Nuit Étoilée (manuelle OU automatique selon le système) */
+[data-ambiance="etoiles"] {
+  --fond-app: #091024;
+  --fond-page: #050915;
+  --surface: rgba(16, 26, 54, 0.88);
+  --surface-douce: rgba(27, 41, 80, 0.85);
+  --texte: #F3EFE2;
+  --texte-doux: #A8B7D8;
+  --accent: #E8BE5A;
+  --sur-accent: #181104;
+  --liturgie: #F5CF76;
+  --liturgie-fond: rgba(232, 190, 90, 0.16);
+  --vert-ordinaire: #7BE0AD;
+  --vert-fond: rgba(52, 211, 153, 0.15);
+  --filet: rgba(243, 239, 226, 0.12);
+
+  --verre-fond: rgba(18, 30, 62, 0.68);
+  --verre-fond-fort: rgba(22, 36, 72, 0.84);
+  --verre-bord-haut: rgba(255, 243, 204, 0.28);
+  --verre-bord-bas: rgba(255, 255, 255, 0.08);
+  --verre-ombre: 0 14px 38px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(255, 243, 204, 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-ambiance="auto"] {
+    --fond-app: #091024;
+    --fond-page: #050915;
+    --surface: rgba(16, 26, 54, 0.88);
+    --surface-douce: rgba(27, 41, 80, 0.85);
+    --texte: #F3EFE2;
+    --texte-doux: #A8B7D8;
+    --accent: #E8BE5A;
+    --sur-accent: #181104;
+    --liturgie: #F5CF76;
+    --liturgie-fond: rgba(232, 190, 90, 0.16);
+    --vert-ordinaire: #7BE0AD;
+    --vert-fond: rgba(52, 211, 153, 0.15);
+    --filet: rgba(243, 239, 226, 0.12);
+
+    --verre-fond: rgba(18, 30, 62, 0.68);
+    --verre-fond-fort: rgba(22, 36, 72, 0.84);
+    --verre-bord-haut: rgba(255, 243, 204, 0.28);
+    --verre-bord-bas: rgba(255, 255, 255, 0.08);
+    --verre-ombre: 0 14px 38px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(255, 243, 204, 0.18);
+  }
+}
+
+/* Paires typographiques testables */
+[data-font-pair="missel"] {
+  --font-serif: "Newsreader", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+}
+[data-font-pair="monastique"] {
+  --font-serif: "Literata", Georgia, serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+}
+[data-font-pair="classique"] {
+  --font-serif: "Source Serif 4", Georgia, serif;
+  --font-sans: "Outfit", system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  background: var(--fond-page);
+  color: var(--texte);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* Respect de l'attribut HTML hidden malgré display: flex */
+.reading-card[hidden],
+#pwa-ios-guide[hidden] {
+  display: none;
+}
+
+/* ==========================================================================
+   Layout Studio (Barre de contrôle Desktop + Scène Téléphone)
+   ========================================================================== */
+.studio-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 28px;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 24px;
+  align-items: start;
+}
+
+.studio-sidebar,
+.studio-stage {
+  min-width: 0;
+  width: 100%;
+}
+
+.studio-sidebar {
+  background: var(--surface);
+  border: 1px solid var(--filet);
+  border-radius: 24px;
+  padding: 22px;
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: linear-gradient(145deg, var(--accent), #142B7A);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-serif);
+  font-size: 1.35rem;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.brand-title {
+  font-family: var(--font-serif);
+  font-size: 1.45rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.brand-sub {
+  font-size: 0.82rem;
+  color: var(--texte-doux);
+}
+
+.control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.control-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--texte-doux);
+}
+
+.chip-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.chip-btn {
+  border: 1px solid var(--filet);
+  background: var(--surface-douce);
+  color: var(--texte);
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.18s var(--ease), border-color 0.18s, background 0.18s;
+  min-height: 44px;
+}
+
+.chip-btn:hover {
+  border-color: var(--accent);
+}
+
+.chip-btn.active {
+  background: var(--accent);
+  color: var(--sur-accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.font-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.font-option {
+  border: 1px solid var(--filet);
+  background: var(--surface-douce);
+  color: var(--texte);
+  padding: 10px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: border-color 0.18s, background 0.18s;
+}
+
+.font-option.active {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--surface);
+}
+
+.font-option strong {
+  font-size: 0.88rem;
+}
+
+.font-option span {
+  font-size: 0.76rem;
+  color: var(--texte-doux);
+}
+
+.page-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.page-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--texte);
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.page-nav-btn:hover {
+  background: var(--surface-douce);
+}
+
+.page-nav-btn.active {
+  background: var(--surface-douce);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.spec-note {
+  font-size: 0.78rem;
+  color: var(--texte-doux);
+  background: var(--surface-douce);
+  padding: 12px;
+  border-radius: 14px;
+  line-height: 1.45;
+}
+
+/* ==========================================================================
+   Zone Scène Mobile (Simulateur Phone + Comparatif Typo)
+   ========================================================================== */
+.studio-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+
+.phone-frame {
+  width: 390px;
+  max-width: 100%;
+  height: 812px;
+  background: var(--fond-app);
+  border-radius: 48px;
+  border: 9px solid #1C2331;
+  box-shadow: 0 30px 70px rgba(10, 18, 35, 0.28);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+[data-platform="android"] .phone-frame {
+  border-radius: 34px;
+  border-width: 7px;
+}
+
+/* Halo solaire doux (Mode Clair) ou Halos stellaires (Nuit Étoilée) */
+.phone-ambient {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(240px 240px at 88% 4%, rgba(248, 206, 92, 0.34), transparent 72%),
+    radial-gradient(280px 220px at 14% 26%, rgba(244, 198, 78, 0.16), transparent 72%),
+    radial-gradient(240px 180px at 80% 88%, rgba(29, 63, 143, 0.08), transparent 70%);
+  z-index: 0;
+}
+
+.starry-sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 0.3s var(--ease);
+}
+
+[data-ambiance="etoiles"] .phone-ambient {
+  background:
+    radial-gradient(220px 220px at 82% 8%, rgba(245, 207, 118, 0.24), transparent 70%),
+    radial-gradient(260px 220px at 14% 38%, rgba(108, 152, 255, 0.22), transparent 72%),
+    radial-gradient(240px 200px at 78% 82%, rgba(245, 207, 118, 0.18), transparent 70%);
+}
+
+[data-ambiance="etoiles"] .starry-sky {
+  opacity: 1;
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-ambiance="auto"] .phone-ambient {
+    background:
+      radial-gradient(220px 220px at 82% 8%, rgba(245, 207, 118, 0.24), transparent 70%),
+      radial-gradient(260px 220px at 14% 38%, rgba(108, 152, 255, 0.22), transparent 72%),
+      radial-gradient(240px 200px at 78% 82%, rgba(245, 207, 118, 0.18), transparent 70%);
+  }
+  [data-ambiance="auto"] .starry-sky {
+    opacity: 1;
+  }
+}
+
+/* Barre de statut mobile */
+.status-bar {
+  position: relative;
+  z-index: 5;
+  height: 46px;
+  padding: 12px 24px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dynamic-island {
+  width: 104px;
+  height: 26px;
+  background: #000;
+  border-radius: 999px;
+}
+
+[data-platform="android"] .dynamic-island {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+/* Contenu scrollable des écrans */
+.phone-scroll {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 18px 112px;
+  scrollbar-width: none;
+}
+
+.phone-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.screen {
+  display: none;
+  flex-direction: column;
+  gap: 16px;
+  animation: fadeUp 0.24s var(--ease);
+}
+
+.screen.active {
+  display: flex;
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ==========================================================================
+   Composants Liquid Glass (iOS) vs Material Surface (Android)
+   ========================================================================== */
+.glass-surface {
+  background: var(--verre-fond);
+  backdrop-filter: var(--verre-blur);
+  -webkit-backdrop-filter: var(--verre-blur);
+  border: 1px solid var(--verre-bord-bas);
+  border-top-color: var(--verre-bord-haut);
+  box-shadow: var(--verre-ombre);
+}
+
+[data-platform="android"] .glass-surface {
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid var(--filet);
+  box-shadow: 0 4px 16px rgba(16, 24, 40, 0.08);
+}
+
+/* TabBar flottante Liquid Glass */
+.floating-tabbar-wrap {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 16px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.floating-tabbar {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 6px;
+  border-radius: 28px;
+}
+
+[data-platform="android"] .floating-tabbar {
+  border-radius: 20px;
+}
+
+.tab-item {
+  border: none;
+  background: transparent;
+  color: var(--texte-doux);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 7px 4px;
+  border-radius: 22px;
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  font-weight: 500;
+  cursor: pointer;
+  min-height: 46px;
+  transition: background 0.2s var(--ease), color 0.2s;
+}
+
+.tab-item svg {
+  width: 20px;
+  height: 20px;
+}
+
+.tab-item.active {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.glass-fab {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: none;
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Styles de contenu par écran
+   ========================================================================== */
+.screen-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.screen-title {
+  font-family: var(--font-serif);
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.liturgy-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: var(--r-pilule);
+  background: var(--vert-fond);
+  color: var(--vert-ordinaire);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.liturgy-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Sélecteur segmenté (Évangile seul vs Missel complet) */
+.segmented-control {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--surface-douce);
+  border: 1px solid var(--filet);
+}
+
+.seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--texte-doux);
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  min-height: 38px;
+}
+
+.seg-btn.active {
+  background: var(--surface);
+  color: var(--texte);
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(16, 24, 40, 0.08);
+}
+
+/* Carte de lecture biblique — Opaque & calme pour le confort visuel */
+.reading-card {
+  background: var(--surface);
+  border: 1px solid var(--filet);
+  border-radius: var(--r-carte);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.reading-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+  color: var(--liturgie);
+  font-weight: 600;
+}
+
+.reading-heading {
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.scripture-body {
+  font-family: var(--font-serif);
+  font-size: 1.07rem;
+  line-height: 1.72;
+  color: var(--texte);
+}
+
+.verse-num {
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--accent);
+  vertical-align: super;
+  margin-right: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.verse-highlight {
+  background: var(--liturgie-fond);
+  border-radius: 4px;
+  padding: 1px 3px;
+}
+
+.reading-actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--filet);
+}
+
+.pill-action {
+  flex: 1;
+  border: 1px solid var(--filet);
+  background: var(--surface-douce);
+  color: var(--texte);
+  border-radius: var(--r-pilule);
+  padding: 8px 8px;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 500;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  min-height: 38px;
+}
+
+.pill-action.primary {
+  background: var(--accent);
+  color: var(--sur-accent);
+  border-color: var(--accent);
+}
+
+/* Bloc Commentaires sous l'Évangile du jour */
+.comments-card {
+  background: var(--surface);
+  border: 1px solid var(--filet);
+  border-radius: var(--r-carte);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.comment-item {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--filet);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.comment-item:last-of-type {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.comment-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  color: var(--texte-doux);
+}
+
+.comment-head strong {
+  color: var(--texte);
+}
+
+.report-btn {
+  border: none;
+  background: none;
+  color: var(--texte-doux);
+  font-size: 0.72rem;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* Barre flottante de lecture Bible */
+.bible-toolbar {
+  padding: 8px 12px;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.book-selector {
+  border: none;
+  background: transparent;
+  color: var(--texte);
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.version-pill {
+  padding: 4px 10px;
+  border-radius: var(--r-pilule);
+  background: var(--surface-douce);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent);
+  border: 1px solid var(--filet);
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--filet);
+  border-radius: 14px;
+  padding: 10px 12px;
+  font-size: 0.85rem;
+  color: var(--texte-doux);
+}
+
+.deutero-chip-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.mini-chip {
+  white-space: nowrap;
+  padding: 5px 11px;
+  border-radius: var(--r-pilule);
+  border: 1px solid var(--filet);
+  background: var(--surface);
+  font-size: 0.74rem;
+  color: var(--texte-doux);
+}
+
+.mini-chip.active {
+  background: var(--liturgie-fond);
+  color: var(--liturgie);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+/* Barre d'action flottante sur verset sélectionné */
+.verse-floating-bar {
+  padding: 10px 12px;
+  border-radius: 20px;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+/* Écran Rappels & Notifications */
+.notif-preview {
+  padding: 12px 14px;
+  border-radius: 20px;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.notif-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--sur-accent);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-serif);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.stepper-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.step-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--filet);
+  background: var(--surface-douce);
+  color: var(--texte);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.theme-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.theme-pill {
+  padding: 7px 12px;
+  border-radius: var(--r-pilule);
+  border: 1px solid var(--filet);
+  background: var(--surface-douce);
+  color: var(--texte);
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.theme-pill.selected {
+  background: var(--accent);
+  color: var(--sur-accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.prayer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--filet);
+}
+
+.prayer-row:last-child {
+  border-bottom: none;
+}
+
+.toggle-switch {
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--surface-douce);
+  border: 1px solid var(--filet);
+  position: relative;
+  cursor: pointer;
+}
+
+.toggle-switch.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.toggle-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s var(--ease);
+}
+
+.toggle-switch.on::after {
+  transform: translateX(18px);
+}
+
+/* Carte de partage WhatsApp Status */
+.share-canvas {
+  border-radius: 24px;
+  padding: 28px 22px;
+  min-height: 280px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: linear-gradient(155deg, #172B6B 0%, #0B1536 100%);
+  color: #F4F6FA;
+  position: relative;
+  overflow: hidden;
+}
+
+.share-canvas[data-card-style="aube"] {
+  background: linear-gradient(155deg, #F8F4EC 0%, #E8DFCE 100%);
+  color: #161C26;
+}
+
+.share-canvas[data-card-style="nuit"] {
+  background: linear-gradient(155deg, #0D111C 0%, #1C2336 100%);
+  color: #EAEFF7;
+}
+
+.share-quote {
+  font-family: var(--font-serif);
+  font-size: 1.28rem;
+  line-height: 1.5;
+}
+
+.share-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+  opacity: 0.85;
+  padding-top: 16px;
+  border-top: 1px solid currentColor;
+}
+
+/* Panneau spécimen typographique sous le téléphone */
+.type-specimen-card {
+  width: 100%;
+  max-width: 760px;
+  background: var(--surface);
+  border: 1px solid var(--filet);
+  border-radius: 22px;
+  padding: 22px 24px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.specimen-col h3 {
+  font-size: 0.78rem;
+  color: var(--texte-doux);
+  margin-bottom: 6px;
+}
+
+.specimen-serif-sample {
+  font-family: var(--font-serif);
+  font-size: 1.45rem;
+  line-height: 1.3;
+  margin-bottom: 6px;
+}
+
+.specimen-sans-sample {
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+  color: var(--texte-doux);
+}
+
+/* Responsive mobile */
+@media (max-width: 960px) {
+  .studio-shell {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+    gap: 16px;
+  }
+  .studio-sidebar {
+    position: static;
+    padding: 16px;
+  }
+  .phone-frame {
+    width: 100%;
+    max-width: 390px;
+    height: 760px;
+    border-width: 6px;
+    border-radius: 38px;
+  }
+  .type-specimen-card {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-surface {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--surface);
+  }
+}

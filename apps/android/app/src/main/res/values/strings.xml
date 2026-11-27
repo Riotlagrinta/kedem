@@ -1,0 +1,32 @@
+<resources>
+    <string name="app_name">Kédem</string>
+    <string name="app_description">Application Bible — Liturgie, Lecture hors-ligne, Prière</string>
+
+    <!-- Navigation -->
+    <string name="nav_today">Aujourd’hui</string>
+    <string name="nav_bible">Bible</string>
+    <string name="nav_reminders">Rappels</string>
+    <string name="nav_profile">Profil</string>
+
+    <!-- Actions -->
+    <string name="action_share">Partager</string>
+    <string name="action_bookmark">Marquer</string>
+    <string name="action_copy">Copier</string>
+    <string name="action_prev">Précédent</string>
+    <string name="action_next">Suivant</string>
+
+    <!-- UI -->
+    <string name="loading_scripture">Chargement des Écritures…</string>
+    <string name="no_verse_found">Aucun verset trouvé</string>
+    <string name="search_hint">Rechercher (ex. Jean 3, 16 ou paix)…</string>
+
+    <!-- Settings -->
+    <string name="settings_font">Police de lecture</string>
+    <string name="settings_theme">Ambiance</string>
+    <string name="settings_language">Langue</string>
+
+    <!-- Font pairs -->
+    <string name="font_missel_moderne">Missel Moderne (Newsreader + Plus Jakarta Sans)</string>
+    <string name="font_monastique_legible">Monastique &amp; Lisible (Literata + DM Sans)</string>
+    <string name="font_classique_sacree">Classique Sacrée (Source Serif 4 + Outfit)</string>
+</resources>

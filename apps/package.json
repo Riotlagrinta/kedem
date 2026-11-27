@@ -1,0 +1,6 @@
+{
+  "name": "@kedem/apps",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Conteneur applicatif Kédem (PWA & Android). Les workspaces npm sont gérés à la racine."
+}

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#091024"/>
+  <circle cx="256" cy="210" r="130" fill="#1D3F8F" opacity="0.45"/>
+  <path d="M256 76L274 146L344 164L274 182L256 252L238 182L168 164L238 146Z" fill="#E8BE5A"/>
+  <text x="256" y="380" text-anchor="middle" font-family="Georgia, serif" font-size="148" font-weight="700" fill="#F9F2DA">ק</text>
+</svg>

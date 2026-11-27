@@ -1,0 +1,695 @@
+package com.kedem.bible
+
+import android.Manifest
+import android.app.Application
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.kedem.bible.data.BibleDatabaseHelper
+import com.kedem.bible.data.BibleVerseRow
+import com.kedem.bible.data.HighlightColor
+import com.kedem.bible.data.LectionaryBlock
+import com.kedem.bible.data.UserNotesDatabaseHelper
+import com.kedem.bible.data.UserVerseState
+import com.kedem.bible.domain.CatholicCanon
+import com.kedem.bible.domain.LiturgicalDay
+import com.kedem.bible.domain.LiturgicalEngine
+import com.kedem.bible.domain.Testament
+import com.kedem.bible.notifications.PrayerSlot
+import com.kedem.bible.notifications.ReminderScheduler
+import com.kedem.bible.ui.theme.AmbianceMode
+import com.kedem.bible.ui.theme.KedemTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    private val viewModel: MainViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val ambiance by viewModel.ambiance.collectAsStateWithLifecycle()
+            KedemTheme(ambiance = ambiance) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    KedemAppScreen(
+                        viewModel = viewModel,
+                        onShareText = { text -> shareText(text) },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun shareText(content: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, content)
+        }
+        startActivity(Intent.createChooser(intent, "Partager un verset — Kédem"))
+    }
+}
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val dbHelper = BibleDatabaseHelper(application)
+    private val userDb = UserNotesDatabaseHelper(application)
+
+    private val _liturgicalDay = MutableStateFlow(LiturgicalEngine.getLiturgicalDay())
+    val liturgicalDay: StateFlow<LiturgicalDay> = _liturgicalDay
+
+    private val _lectionary = MutableStateFlow<List<LectionaryBlock>>(emptyList())
+    val lectionary: StateFlow<List<LectionaryBlock>> = _lectionary
+
+    private val _selectedBookCode = MutableStateFlow("JHN")
+    val selectedBookCode: StateFlow<String> = _selectedBookCode
+
+    private val _verses = MutableStateFlow<List<BibleVerseRow>>(emptyList())
+    val verses: StateFlow<List<BibleVerseRow>> = _verses
+
+    private val _userStates = MutableStateFlow<Map<String, UserVerseState>>(emptyMap())
+    val userStates: StateFlow<Map<String, UserVerseState>> = _userStates
+
+    private val _ambiance = MutableStateFlow(AmbianceMode.AUTO)
+    val ambiance: StateFlow<AmbianceMode> = _ambiance
+
+    init {
+        val day = _liturgicalDay.value
+        viewModelScope.launch(Dispatchers.IO) {
+            _lectionary.value = dbHelper.getLectionaryForDay(day.cycleKey, day.season)
+            _userStates.value = userDb.getAllStates()
+        }
+        loadBook("JHN")
+    }
+
+    fun loadBook(bookCode: String) {
+        _selectedBookCode.value = bookCode
+        viewModelScope.launch(Dispatchers.IO) {
+            _verses.value = dbHelper.getVersesByBook(bookCode)
+        }
+    }
+
+    fun search(query: String) {
+        if (query.isBlank()) {
+            loadBook(_selectedBookCode.value)
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _verses.value = dbHelper.searchFts(query)
+        }
+    }
+
+    fun toggleBookmark(verseRef: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            userDb.toggleBookmark(verseRef)
+            _userStates.value = userDb.getAllStates()
+        }
+    }
+
+    fun setHighlight(verseRef: String, color: HighlightColor?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            userDb.setHighlight(verseRef, color)
+            _userStates.value = userDb.getAllStates()
+        }
+    }
+
+    fun saveNote(verseRef: String, noteText: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            userDb.saveNote(verseRef, noteText)
+            _userStates.value = userDb.getAllStates()
+        }
+    }
+
+    fun setAmbiance(mode: AmbianceMode) {
+        _ambiance.value = mode
+    }
+}
+
+@Composable
+fun KedemAppScreen(
+    viewModel: MainViewModel,
+    onShareText: (String) -> Unit,
+) {
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val liturgy by viewModel.liturgicalDay.collectAsStateWithLifecycle()
+    val lectionary by viewModel.lectionary.collectAsStateWithLifecycle()
+    val verses by viewModel.verses.collectAsStateWithLifecycle()
+    val selectedBook by viewModel.selectedBookCode.collectAsStateWithLifecycle()
+    val userStates by viewModel.userStates.collectAsStateWithLifecycle()
+    val ambiance by viewModel.ambiance.collectAsStateWithLifecycle()
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    icon = { Icon(Icons.Filled.WbSunny, contentDescription = null) },
+                    label = { Text("Aujourd’hui") },
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    icon = { Icon(Icons.Filled.Book, contentDescription = null) },
+                    label = { Text("Bible") },
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    icon = { Icon(Icons.Filled.Notifications, contentDescription = null) },
+                    label = { Text("Rappels") },
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
+                    icon = { Icon(Icons.Filled.Person, contentDescription = null) },
+                    label = { Text("Profil") },
+                )
+            }
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Kédem",
+                style = MaterialTheme.typography.displayLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+
+            when (selectedTab) {
+                0 -> TodayAndroidTab(liturgy = liturgy, lectionary = lectionary, onShareText = onShareText)
+                1 -> BibleAndroidTab(
+                    selectedBook = selectedBook,
+                    verses = verses,
+                    userStates = userStates,
+                    onSelectBook = { viewModel.loadBook(it) },
+                    onSearch = { viewModel.search(it) },
+                    onToggleBookmark = { viewModel.toggleBookmark(it) },
+                    onHighlight = { ref, color -> viewModel.setHighlight(ref, color) },
+                    onSaveNote = { ref, note -> viewModel.saveNote(ref, note) },
+                    onShareText = onShareText,
+                )
+                2 -> RemindersAndroidTab()
+                else -> ProfileAndroidTab(
+                    ambiance = ambiance,
+                    onChangeAmbiance = { viewModel.setAmbiance(it) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayAndroidTab(
+    liturgy: LiturgicalDay,
+    lectionary: List<LectionaryBlock>,
+    onShareText: (String) -> Unit,
+) {
+    var fullMissal by remember { mutableStateOf(false) }
+    val visibleBlocks = if (fullMissal) lectionary else lectionary.filter { it.readingType == "gospel" }
+    val fallbackGospel =
+        "« Je vous laisse la paix, je vous donne ma paix ; je ne vous la donne pas comme le monde la donne. »"
+
+    LazyColumn(
+        contentPadding = PaddingValues(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Temps ${liturgy.season.labelFr} • Couleur ${liturgy.color.labelFr} • Année ${liturgy.sundayCycle}/${liturgy.weekdayCycle}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                    Text(text = liturgy.titleFr, style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !fullMissal,
+                            onClick = { fullMissal = false },
+                            label = { Text("Évangile seul") },
+                        )
+                        FilterChip(
+                            selected = fullMissal,
+                            onClick = { fullMissal = true },
+                            label = { Text("Missel complet") },
+                        )
+                    }
+                }
+            }
+        }
+
+        if (visibleBlocks.isEmpty()) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = "Évangile selon saint Jean (14, 27)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                        Text(text = fallbackGospel, style = MaterialTheme.typography.bodyLarge)
+                        Button(onClick = { onShareText("${liturgy.titleFr} — Jean 14, 27\n$fallbackGospel\n— Kédem") }) {
+                            Icon(Icons.Filled.Share, contentDescription = null)
+                            Text("Partager", modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                }
+            }
+        } else {
+            items(visibleBlocks, key = { "${it.readingType}-${it.refDisplayFr}" }) { block ->
+                val textBody = block.verses.joinToString(" ") { "${it.verse}. ${it.text}" }.ifBlank { fallbackGospel }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "${block.readingType.uppercase()} • ${block.refDisplayFr}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                        Text(text = textBody, style = MaterialTheme.typography.bodyLarge)
+                        if (block.readingType == "gospel") {
+                            Button(onClick = { onShareText("${liturgy.titleFr} — ${block.refDisplayFr}\n$textBody\n— Kédem") }) {
+                                Icon(Icons.Filled.Share, contentDescription = null)
+                                Text("Partager", modifier = Modifier.padding(start = 6.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BibleAndroidTab(
+    selectedBook: String,
+    verses: List<BibleVerseRow>,
+    userStates: Map<String, UserVerseState>,
+    onSelectBook: (String) -> Unit,
+    onSearch: (String) -> Unit,
+    onToggleBookmark: (String) -> Unit,
+    onHighlight: (String, HighlightColor?) -> Unit,
+    onSaveNote: (String, String) -> Unit,
+    onShareText: (String) -> Unit,
+) {
+    var testament by remember { mutableStateOf(Testament.NOUVEAU) }
+    var query by remember { mutableStateOf("") }
+    var selectedChapter by remember { mutableIntStateOf(1) }
+    var textSizeSp by remember { mutableIntStateOf(17) }
+    var editingNoteRef by remember { mutableStateOf<String?>(null) }
+    var noteDraft by remember { mutableStateOf("") }
+
+    val filteredBooks = remember(testament) {
+        CatholicCanon.books.filter { it.testament == testament }
+    }
+    val chapters = remember(verses) {
+        verses.map { it.chapter }.distinct().sorted()
+    }
+    val displayedVerses = remember(verses, query, selectedChapter) {
+        if (query.isNotBlank()) verses else verses.filter { it.chapter == selectedChapter }
+    }
+
+    OutlinedTextField(
+        value = query,
+        onValueChange = {
+            query = it
+            onSearch(it)
+        },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        label = { Text("Recherche FTS5 hors-ligne") },
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = testament == Testament.ANCIEN,
+                onClick = { testament = Testament.ANCIEN },
+                label = { Text("Ancien (46)") },
+            )
+            FilterChip(
+                selected = testament == Testament.NOUVEAU,
+                onClick = { testament = Testament.NOUVEAU },
+                label = { Text("Nouveau (27)") },
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            OutlinedButton(onClick = { textSizeSp = maxOf(14, textSizeSp - 2) }) { Text("A-") }
+            OutlinedButton(onClick = { textSizeSp = minOf(24, textSizeSp + 2) }) { Text("A+") }
+        }
+    }
+
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(filteredBooks, key = { it.code }) { book ->
+            FilterChip(
+                selected = selectedBook == book.code && query.isBlank(),
+                onClick = {
+                    query = ""
+                    selectedChapter = 1
+                    onSelectBook(book.code)
+                },
+                label = { Text(if (book.isDeuterocanonical) "${book.nameFr} •" else book.nameFr) },
+            )
+        }
+    }
+
+    if (query.isBlank() && chapters.size > 1) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(chapters, key = { it }) { ch ->
+                FilterChip(
+                    selected = selectedChapter == ch,
+                    onClick = { selectedChapter = ch },
+                    label = { Text("$ch") },
+                )
+            }
+        }
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(displayedVerses, key = { it.id }) { v ->
+            val ref = "${v.bookCode}:${v.chapter}:${v.verse}"
+            val state = userStates[ref] ?: UserVerseState()
+            val cardBg = state.highlight?.let { Color(it.hex) } ?: MaterialTheme.colorScheme.surface
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = cardBg),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "${v.bookName} ${v.chapter},${v.verse}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                    Text(
+                        text = v.text,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = textSizeSp.sp),
+                    )
+
+                    if (!state.note.isNullOrBlank()) {
+                        Text(
+                            text = "Note : ${state.note}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            HighlightColor.entries.forEach { hl ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(hl.hex).copy(alpha = 0.85f))
+                                        .border(
+                                            width = if (state.highlight == hl) 2.dp else 1.dp,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                                            shape = CircleShape,
+                                        )
+                                        .clickable {
+                                            onHighlight(ref, if (state.highlight == hl) null else hl)
+                                        },
+                                )
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (editingNoteRef == ref) {
+                                        editingNoteRef = null
+                                    } else {
+                                        editingNoteRef = ref
+                                        noteDraft = state.note ?: ""
+                                    }
+                                },
+                            ) { Text("Note") }
+
+                            OutlinedButton(onClick = { onToggleBookmark(ref) }) {
+                                Icon(
+                                    Icons.Filled.Bookmark,
+                                    contentDescription = "Favori",
+                                    tint = if (state.bookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = { onShareText("${v.bookName} ${v.chapter},${v.verse} — ${v.text}") },
+                            ) {
+                                Icon(Icons.Filled.Share, contentDescription = "Partager")
+                            }
+                        }
+                    }
+
+                    if (editingNoteRef == ref) {
+                        OutlinedTextField(
+                            value = noteDraft,
+                            onValueChange = { noteDraft = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Note personnelle") },
+                            shape = RoundedCornerShape(12.dp),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    onSaveNote(ref, noteDraft)
+                                    editingNoteRef = null
+                                },
+                            ) { Text("Enregistrer") }
+                            OutlinedButton(onClick = { editingNoteRef = null }) { Text("Annuler") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemindersAndroidTab() {
+    val context = LocalContext.current
+    var enabledSlots by remember { mutableStateOf(setOf(PrayerSlot.MORNING, PrayerSlot.ANGELUS_NOON, PrayerSlot.NIGHT)) }
+    var statusText by remember { mutableStateOf("Rappels hors-ligne prêts via AlarmManager.") }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            enabledSlots.forEach { ReminderScheduler.scheduleSlot(context, it) }
+            statusText = "${enabledSlots.size} rappel(s) quotidien(s) activé(s) hors-ligne."
+        } else {
+            statusText = "Permission de notification refusée."
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Rappels de prière hors-ligne", style = MaterialTheme.typography.titleMedium)
+            Text(statusText, style = MaterialTheme.typography.bodyMedium)
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PrayerSlot.entries.forEach { slot ->
+                    val active = enabledSlots.contains(slot)
+                    FilterChip(
+                        selected = active,
+                        onClick = {
+                            enabledSlots = if (active) {
+                                ReminderScheduler.cancelSlot(context, slot)
+                                enabledSlots - slot
+                            } else {
+                                enabledSlots + slot
+                            }
+                        },
+                        label = { Text("${slot.labelFr} (${"%02d".format(slot.hour)}:${"%02d".format(slot.minute)})") },
+                    )
+                }
+            }
+
+            Button(
+                onClick = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        enabledSlots.forEach { ReminderScheduler.scheduleSlot(context, it) }
+                        statusText = "${enabledSlots.size} rappel(s) quotidien(s) programmé(s)."
+                    }
+                },
+            ) {
+                Text("Enregistrer les rappels")
+            }
+
+            OutlinedButton(
+                onClick = { ReminderScheduler.openBatteryOptimizationGuide(context) },
+            ) {
+                Text("Exclure de l’économiseur batterie (Tecno / Infinix / Xiaomi)")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileAndroidTab(
+    ambiance: AmbianceMode,
+    onChangeAmbiance: (AmbianceMode) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Ambiance lumineuse", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = ambiance == AmbianceMode.AUTO,
+                        onClick = { onChangeAmbiance(AmbianceMode.AUTO) },
+                        label = { Text("Auto") },
+                    )
+                    FilterChip(
+                        selected = ambiance == AmbianceMode.SOLEIL,
+                        onClick = { onChangeAmbiance(AmbianceMode.SOLEIL) },
+                        label = { Text("Soleil") },
+                    )
+                    FilterChip(
+                        selected = ambiance == AmbianceMode.ETOILES,
+                        onClick = { onChangeAmbiance(AmbianceMode.ETOILES) },
+                        label = { Text("Étoiles") },
+                    )
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("Sources & Licence", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Sainte Bible néo-Crampon Libre (© 2022 Fraternité de Tibériade, CC BY-SA 4.0) — 73 livres embarqués hors-ligne.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="fr" data-ambiance="auto" data-platform="ios" data-font-pair="monastique">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kédem — Studio Design &amp; Typographie</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main class="studio-shell">
+    <!-- Barre de pilotage du design -->
+    <aside class="studio-sidebar" aria-label="Contrôles du prototype">
+      <div class="brand-row">
+        <div class="brand-mark">ק</div>
+        <div>
+          <h1 class="brand-title">Kédem</h1>
+          <p class="brand-sub">Maquettes interactives &amp; Polices</p>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <span class="control-label">Rendu plateforme</span>
+        <div class="chip-grid">
+          <button class="chip-btn active" data-set-platform="ios">iOS Liquid Glass</button>
+          <button class="chip-btn" data-set-platform="android">Android Natif</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <span class="control-label">Ambiance lumineuse</span>
+        <div class="chip-grid" style="grid-template-columns:repeat(3,1fr)">
+          <button class="chip-btn active" data-set-ambiance="auto">Auto</button>
+          <button class="chip-btn" data-set-ambiance="soleil">Soleil</button>
+          <button class="chip-btn" data-set-ambiance="etoiles">Étoiles</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <span class="control-label">Paire de polices (test en direct)</span>
+        <div class="font-card-list">
+          <button class="font-option" data-set-font="missel">
+            <strong>1. Missel Moderne</strong>
+            <span>Newsreader (Écritures) + Plus Jakarta Sans</span>
+          </button>
+          <button class="font-option active" data-set-font="monastique">
+            <strong>2. Monastique &amp; Lisible</strong>
+            <span>Literata (Écritures) + DM Sans</span>
+          </button>
+          <button class="font-option" data-set-font="classique">
+            <strong>3. Classique Sacrée</strong>
+            <span>Source Serif 4 (Écritures) + Outfit</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <span class="control-label">Toutes les pages (5 écrans)</span>
+        <nav class="page-nav-list">
+          <button class="page-nav-btn active" data-go-screen="liturgie">
+            <span>1. Aujourd’hui — Liturgie</span><span>›</span>
+          </button>
+          <button class="page-nav-btn" data-go-screen="bible">
+            <span>2. Bible complète (73 livres)</span><span>›</span>
+          </button>
+          <button class="page-nav-btn" data-go-screen="rappels">
+            <span>3. Versets &amp; Rappels prière</span><span>›</span>
+          </button>
+          <button class="page-nav-btn" data-go-screen="partage">
+            <span>4. Studio Carte Verset</span><span>›</span>
+          </button>
+          <button class="page-nav-btn" data-go-screen="profil">
+            <span>5. Profil &amp; Synchro Guest</span><span>›</span>
+          </button>
+        </nav>
+      </div>
+
+      <p class="spec-note">
+        <strong>Choix Liquid Glass :</strong> l’effet verre est réservé aux barres flottantes (onglets, outils, aperçu notif) afin de garder un contraste maximal sur les textes bibliques.
+      </p>
+    </aside>
+
+    <!-- Scène Téléphone + Spécimen Typographique -->
+    <section class="studio-stage">
+      <div class="phone-frame" role="region" aria-label="Aperçu mobile Kédem">
+        <div class="phone-ambient"></div>
+        <!-- Ciel étoilé doux (actif uniquement en mode Nuit Étoilée) -->
+        <svg class="starry-sky" viewBox="0 0 390 812" fill="none" aria-hidden="true">
+          <circle cx="54" cy="68" r="1.4" fill="#FFF3CC" opacity="0.75"/>
+          <circle cx="118" cy="42" r="1" fill="#DCE8FF" opacity="0.6"/>
+          <circle cx="294" cy="58" r="1.5" fill="#FFE79E" opacity="0.85"/>
+          <circle cx="342" cy="112" r="1.1" fill="#FFF3CC" opacity="0.65"/>
+          <circle cx="38" cy="186" r="1.2" fill="#DCE8FF" opacity="0.55"/>
+          <circle cx="358" cy="240" r="1.3" fill="#FFE79E" opacity="0.7"/>
+          <circle cx="26" cy="410" r="1.1" fill="#FFF3CC" opacity="0.5"/>
+          <circle cx="364" cy="490" r="1.4" fill="#DCE8FF" opacity="0.65"/>
+          <circle cx="72" cy="705" r="1.5" fill="#FFE79E" opacity="0.8"/>
+          <circle cx="195" cy="742" r="1.1" fill="#FFF3CC" opacity="0.65"/>
+          <circle cx="318" cy="690" r="1.6" fill="#FFE79E" opacity="0.85"/>
+          <!-- Étoiles fines à 4 branches (éclat discret) -->
+          <path d="M318 68v10M313 73h10" stroke="#FFE79E" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/>
+          <path d="M58 310v8M54 314h8" stroke="#DCE8FF" stroke-width="1" stroke-linecap="round" opacity="0.65"/>
+          <path d="M334 624v10M329 629h10" stroke="#FFE79E" stroke-width="1.2" stroke-linecap="round" opacity="0.85"/>
+        </svg>
+
+        <!-- Barre de statut -->
+        <header class="status-bar">
+          <span>06:15</span>
+          <div class="dynamic-island" aria-hidden="true"></div>
+          <span>Hors ligne • 5G</span>
+        </header>
+
+        <!-- Zone scrollable -->
+        <div class="phone-scroll">
+          <!-- ============================================================
+               ÉCRAN 1 : AUJOURD'HUI (LITURGIE DU JOUR + COMMENTAIRES)
+               ============================================================ -->
+          <article class="screen active" id="screen-liturgie">
+            <div class="screen-header">
+              <div>
+                <p style="font-size:0.78rem;color:var(--texte-doux)">Lundi • 34e semaine</p>
+                <h2 class="screen-title">Liturgie du jour</h2>
+              </div>
+              <span class="liturgy-badge"><span class="liturgy-dot"></span>Vert</span>
+            </div>
+
+            <div class="segmented-control" role="tablist" aria-label="Mode de lecture liturgique">
+              <button class="seg-btn active" data-liturgy-mode="gospel">Évangile seul</button>
+              <button class="seg-btn" data-liturgy-mode="full">Missel complet</button>
+            </div>
+
+            <div class="reading-card" id="extra-readings" hidden>
+              <div class="reading-meta">
+                <span>PREMIÈRE LECTURE</span>
+                <span>Apocalypse 14, 1-5</span>
+              </div>
+              <p class="scripture-body">
+                <span class="verse-num">1</span>Moi, Jean, j’ai vu : voici que l’Agneau se tenait sur le mont Sion, et avec lui cent quarante-quatre mille personnes portant inscrit sur leur front son nom et le nom de son Père.
+              </p>
+              <div class="reading-meta" style="padding-top:10px;border-top:1px solid var(--filet)">
+                <span>PSAUME (Vulg. 23 / Héb. 24)</span>
+                <span>Ps 23, 1-6</span>
+              </div>
+              <p class="scripture-body">
+                <em>R/ Voici le peuple de ceux qui cherchent ta face, Seigneur.</em><br />
+                Au Seigneur, le monde et sa richesse, la terre et tous ses habitants !
+              </p>
+            </div>
+
+            <div class="reading-card">
+              <div class="reading-meta">
+                <span>ÉVANGILE DU JOUR</span>
+                <span>Luc 21, 1-4 • Crampon</span>
+              </div>
+              <h3 class="reading-heading">L’offrande de la veuve</h3>
+              <p class="scripture-body">
+                <span class="verse-num">1</span>En ce temps-là, Jésus, levant les yeux, vit les riches qui mettaient leurs offrandes dans le tronc.
+                <span class="verse-num">2</span>Il vit aussi une pauvre veuve qui y mettait deux petites pièces.
+                <span class="verse-num">3</span>Et il dit : « En vérité, je vous le dis, <span class="verse-highlight">cette pauvre veuve a mis plus que tous les autres</span> ;
+                <span class="verse-num">4</span>car tous ceux-là ont mis de leur superflu dans les offrandes de Dieu, mais elle a mis de son nécessaire, tout ce qu’elle avait pour vivre. »
+              </p>
+              <div class="reading-actions">
+                <button class="pill-action">Surligner</button>
+                <button class="pill-action">Favori</button>
+                <button class="pill-action primary" data-go-screen="partage">Partager</button>
+              </div>
+            </div>
+
+            <section class="comments-card" aria-label="Méditations de la communauté">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <strong style="font-size:0.9rem">Échanges sur l’Évangile (12)</strong>
+                <button class="pill-action" style="flex:0;padding:5px 10px" data-go-screen="profil">Commenter</button>
+              </div>
+              <div class="comment-item">
+                <div class="comment-head">
+                  <strong>Koffi M. • Lomé</strong>
+                  <button class="report-btn">Signaler</button>
+                </div>
+                <p style="font-size:0.84rem">Dieu ne mesure pas la quantité de notre don, mais la part de cœur qu’on y met.</p>
+              </div>
+              <div class="comment-item">
+                <div class="comment-head">
+                  <strong>Sr Claire D.</strong>
+                  <button class="report-btn">Signaler</button>
+                </div>
+                <p style="font-size:0.84rem">Belle invitation à la générosité discrète en ce début de semaine.</p>
+              </div>
+            </section>
+          </article>
+
+          <!-- ============================================================
+               ÉCRAN 2 : BIBLE COMPLÈTE (73 LIVRES + DEUTÉROCANONIQUES)
+               ============================================================ -->
+          <article class="screen" id="screen-bible">
+            <div class="bible-toolbar glass-surface">
+              <button class="book-selector">Sagesse 7 ▾</button>
+              <span class="version-pill">Crampon 1923 • 73 livres</span>
+            </div>
+
+            <div class="search-box">
+              <span>🔍</span>
+              <span>Chercher « Jean 3, 16 » ou un mot-clé…</span>
+            </div>
+
+            <div class="deutero-chip-row" aria-label="Livres deutérocanoniques inclus">
+              <span class="mini-chip active">Sagesse</span>
+              <span class="mini-chip">Siracide</span>
+              <span class="mini-chip">Tobie</span>
+              <span class="mini-chip">Judith</span>
+              <span class="mini-chip">1 Maccabées</span>
+              <span class="mini-chip">Baruch</span>
+            </div>
+
+            <div class="reading-card">
+              <div class="reading-meta">
+                <span>LIVRE DE LA SAGESSE</span>
+                <span>Chapitre 7</span>
+              </div>
+              <p class="scripture-body">
+                <span class="verse-num">25</span>Elle est un souffle de la puissance de Dieu, une émanation toute pure de la gloire du Tout-Puissant ; aussi rien de souillé ne peut-il s’introduire en elle.
+                <span class="verse-num">26</span><span class="verse-highlight">Elle est un rayonnement de la lumière éternelle</span>, un miroir sans tache de l’activité de Dieu, et une image de sa bonté.
+                <span class="verse-num">27</span>Étant seule, elle peut tout ; demeurant en elle-même, elle renouvelle toutes choses.
+              </p>
+            </div>
+
+            <div class="verse-floating-bar glass-surface" aria-label="Actions sur le verset sélectionné">
+              <span>🎨 Surligner</span>
+              <span>📝 Note</span>
+              <span>★ Favori</span>
+              <button style="border:none;background:none;color:var(--accent);font:inherit;cursor:pointer" data-go-screen="partage">🖼 Carte</button>
+            </div>
+          </article>
+
+          <!-- ============================================================
+               ÉCRAN 3 : RAPPELS DE PRIÈRE & VERSETS INTELLIGENTS
+               ============================================================ -->
+          <article class="screen" id="screen-rappels">
+            <div class="screen-header">
+              <div>
+                <p style="font-size:0.78rem;color:var(--texte-doux)">Rythme spirituel</p>
+                <h2 class="screen-title">Versets &amp; Prières</h2>
+              </div>
+            </div>
+
+            <!-- Aperçu de notification -->
+            <div class="notif-preview glass-surface">
+              <div class="notif-icon">ק</div>
+              <div style="font-size:0.8rem">
+                <div style="display:flex;justify-content:space-between;gap:12px">
+                  <strong>Kédem • Paix &amp; Sérénité</strong>
+                  <span style="color:var(--texte-doux);font-size:0.72rem">maintenant</span>
+                </div>
+                <p style="color:var(--texte-doux);margin-top:2px">
+                  « Je vous laisse la paix, je vous donne ma paix. » — Jn 14, 27
+                </p>
+              </div>
+            </div>
+
+            <!-- Réglage fréquence + plage horaire -->
+            <div class="reading-card">
+              <div class="stepper-row">
+                <div>
+                  <strong style="font-size:0.92rem">Fréquence des versets</strong>
+                  <p style="font-size:0.76rem;color:var(--texte-doux)">Répartis sur votre plage horaire</p>
+                </div>
+                <div class="stepper-controls">
+                  <button class="step-btn" id="freq-minus" aria-label="Diminuer">−</button>
+                  <strong id="freq-value" style="min-width:44px;text-align:center;font-variant-numeric:tabular-nums">3/j</strong>
+                  <button class="step-btn" id="freq-plus" aria-label="Augmenter">+</button>
+                </div>
+              </div>
+
+              <div class="stepper-row" style="padding-top:10px;border-top:1px solid var(--filet)">
+                <span style="font-size:0.84rem;font-weight:500">Plage horaire active</span>
+                <span class="version-pill">06:00 → 21:00</span>
+              </div>
+
+              <div>
+                <p style="font-size:0.82rem;font-weight:600;margin-bottom:8px">Thèmes choisis (multi-sélection)</p>
+                <div class="theme-pills" id="theme-pills">
+                  <button class="theme-pill selected">Paix &amp; Sérénité</button>
+                  <button class="theme-pill selected">Foi &amp; Confiance</button>
+                  <button class="theme-pill">Force dans l’épreuve</button>
+                  <button class="theme-pill selected">Gratitude</button>
+                  <button class="theme-pill">Amour &amp; Pardon</button>
+                  <button class="theme-pill">Sagesse</button>
+                  <button class="theme-pill">Prière</button>
+                  <button class="theme-pill">Famille</button>
+                  <button class="theme-pill">Espérance</button>
+                  <button class="theme-pill">Travail</button>
+                  <button class="theme-pill">Miséricorde</button>
+                  <button class="theme-pill">Temps liturgiques</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Rappels de prière -->
+            <div class="reading-card">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <strong style="font-size:0.92rem">Rappels de prière</strong>
+                <span style="font-size:0.78rem;color:var(--accent);font-weight:600">+ Personnalisé</span>
+              </div>
+              <div class="prayer-row">
+                <div>
+                  <strong style="font-size:0.86rem">Prière du matin</strong>
+                  <p style="font-size:0.74rem;color:var(--texte-doux)">Tous les jours • 06:00</p>
+                </div>
+                <button class="toggle-switch on" aria-label="Activer prière du matin"></button>
+              </div>
+              <div class="prayer-row">
+                <div>
+                  <strong style="font-size:0.86rem">Angélus de midi</strong>
+                  <p style="font-size:0.74rem;color:var(--texte-doux)">Tous les jours • 12:00</p>
+                </div>
+                <button class="toggle-switch on" aria-label="Activer Angélus de midi"></button>
+              </div>
+              <div class="prayer-row">
+                <div>
+                  <strong style="font-size:0.86rem">Chapelet du soir</strong>
+                  <p style="font-size:0.74rem;color:var(--texte-doux)">Mer &amp; Ven • 19:30</p>
+                </div>
+                <button class="toggle-switch" aria-label="Activer chapelet"></button>
+              </div>
+            </div>
+          </article>
+
+          <!-- ============================================================
+               ÉCRAN 4 : STUDIO CARTE VERSET (STATUT WHATSAPP)
+               ============================================================ -->
+          <article class="screen" id="screen-partage">
+            <div class="screen-header">
+              <div>
+                <p style="font-size:0.78rem;color:var(--texte-doux)">Partage visuel</p>
+                <h2 class="screen-title">Carte verset</h2>
+              </div>
+              <button class="pill-action" style="flex:0" data-go-screen="liturgie">Retour</button>
+            </div>
+
+            <div class="share-canvas" id="share-canvas" data-card-style="lapis">
+              <span style="font-size:0.74rem;letter-spacing:0.06em;opacity:0.8">ÉVANGILE DU JOUR</span>
+              <p class="share-quote">
+                « Je vous laisse la paix, je vous donne ma paix ; je ne vous la donne pas comme le monde la donne. Que votre cœur ne se trouble point. »
+              </p>
+              <div class="share-footer">
+                <strong>Jean 14, 27</strong>
+                <span>Kédem • קֶדֶם</span>
+              </div>
+            </div>
+
+            <div class="reading-card">
+              <span style="font-size:0.82rem;font-weight:600">Style de la carte</span>
+              <div class="chip-grid" style="grid-template-columns:repeat(3,1fr)">
+                <button class="chip-btn active" data-card-pick="lapis">Lapis</button>
+                <button class="chip-btn" data-card-pick="aube">Aube</button>
+                <button class="chip-btn" data-card-pick="nuit">Nocturne</button>
+              </div>
+              <button class="pill-action primary" style="padding:12px">Exporter pour Statut WhatsApp</button>
+            </div>
+          </article>
+
+          <!-- ============================================================
+               ÉCRAN 5 : PROFIL & SYNCHRO GUEST-FIRST
+               ============================================================ -->
+          <article class="screen" id="screen-profil">
+            <div class="screen-header">
+              <div>
+                <p style="font-size:0.78rem;color:var(--texte-doux)">Espace personnel</p>
+                <h2 class="screen-title">Mon Parcours</h2>
+              </div>
+            </div>
+
+            <div class="reading-card">
+              <strong style="font-size:0.95rem">Mode Invité actif (local)</strong>
+              <p style="font-size:0.82rem;color:var(--texte-doux)">
+                Vos favoris (8), surlignages (14) et rappels sont déjà enregistrés sur votre téléphone. Connectez un compte uniquement pour sauvegarder en ligne ou commenter.
+              </p>
+              <div class="reading-actions">
+                <button class="pill-action primary">Continuer avec Google</button>
+                <button class="pill-action">Email</button>
+              </div>
+            </div>
+
+            <div class="reading-card">
+              <strong style="font-size:0.9rem">Langue &amp; Traduction</strong>
+              <div class="prayer-row">
+                <span style="font-size:0.84rem">Français (Crampon 1923)</span>
+                <span class="version-pill">Actif</span>
+              </div>
+              <div class="prayer-row">
+                <span style="font-size:0.84rem">English (Douay-Rheims)</span>
+                <span style="font-size:0.76rem;color:var(--texte-doux)">Disponible</span>
+              </div>
+              <div class="prayer-row">
+                <span style="font-size:0.84rem">Éwé (Biblia)</span>
+                <span style="font-size:0.76rem;color:var(--liturgie)">Bientôt</span>
+              </div>
+            </div>
+
+            <div class="reading-card" id="pwa-ios-guide">
+              <strong style="font-size:0.88rem">Activer les notifications sur iPhone (PWA)</strong>
+              <p style="font-size:0.8rem;color:var(--texte-doux)">
+                Dans Safari, touchez <strong>Partager</strong> puis <strong>Sur l’écran d’accueil</strong> pour recevoir vos versets et l’Angélus en notification.
+              </p>
+            </div>
+          </article>
+        </div>
+
+        <!-- Barre d'onglets flottante Liquid Glass -->
+        <div class="floating-tabbar-wrap">
+          <nav class="floating-tabbar glass-surface" aria-label="Navigation principale">
+            <button class="tab-item active" data-go-screen="liturgie">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+              <span>Jour</span>
+            </button>
+            <button class="tab-item" data-go-screen="bible">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              <span>Bible</span>
+            </button>
+            <button class="tab-item" data-go-screen="rappels">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <span>Rappels</span>
+            </button>
+            <button class="tab-item" data-go-screen="profil">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              <span>Profil</span>
+            </button>
+          </nav>
+
+          <button class="glass-fab glass-surface" data-go-screen="bible" aria-label="Recherche biblique">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Spécimen typographique comparatif -->
+      <section class="type-specimen-card" aria-label="Spécimen de la paire typographique active">
+        <div class="specimen-col">
+          <h3>POLICE ÉCRITURES &amp; TITRES (SERIF)</h3>
+          <p class="specimen-serif-sample" id="specimen-serif-name">Literata — « Au commencement était le Verbe. »</p>
+          <p class="specimen-sans-sample">Optimisée pour la lecture longue sur écran (accents français et chiffres tabulaires).</p>
+        </div>
+        <div class="specimen-col">
+          <h3>POLICE INTERFACE &amp; CONTRÔLES (SANS)</h3>
+          <p class="specimen-sans-sample" id="specimen-sans-name" style="font-size:1.08rem;color:var(--texte);font-weight:600;margin-bottom:6px">
+            DM Sans — 3 versets/jour • 06:00 → 21:00
+          </p>
+          <p class="specimen-sans-sample">Lisible à 12 px dans les onglets Liquid Glass, boutons et préférences.</p>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>
