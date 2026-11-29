@@ -1,7 +1,19 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Bookmark, Download, Image as ImageIcon, NotebookPen, Search } from 'lucide-react';
+import {
+  BookOpen,
+  Bookmark,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Image as ImageIcon,
+  NotebookPen,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import { CATHOLIC_CANON, type BookCode, type Verse } from '@kedem/shared';
 import {
   downloadAllBooksOffline,
@@ -23,9 +35,9 @@ interface BibleTabProps {
 }
 
 const FONT_SIZE_CSS: Record<'sm' | 'md' | 'lg', string> = {
-  sm: '0.94rem',
-  md: '1.05rem',
-  lg: '1.22rem',
+  sm: '0.96rem',
+  md: '1.08rem',
+  lg: '1.24rem',
 };
 
 const HIGHLIGHT_OPTIONS: { color: HighlightColor; hex: string; label: string }[] = [
@@ -39,9 +51,14 @@ export function BibleTab({ language, fontSize, onChangeFontSize }: BibleTabProps
   const [testament, setTestament] = useState<'Ancien' | 'Nouveau'>('Nouveau');
   const [selectedBook, setSelectedBook] = useState<BookCode>('JHN');
   const [selectedChapter, setSelectedChapter] = useState<number>(1);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerStep, setPickerStep] = useState<'books' | 'chapters'>('books');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [verses, setVerses] = useState<Verse[]>([]);
   const [userItems, setUserItems] = useState<LocalUserItem[]>([]);
+  const [selectedVerseRef, setSelectedVerseRef] = useState<string | null>(null);
   const [activeNoteRef, setActiveNoteRef] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [shareVerse, setShareVerse] = useState<Verse | null>(null);
@@ -73,10 +90,15 @@ export function BibleTab({ language, fontSize, onChangeFontSize }: BibleTabProps
     };
   }, [selectedBook, query, language]);
 
-  const chapters = useMemo(() => {
-    const nums = Array.from(new Set(verses.map((v) => v.chapterNumber))).sort((a, b) => a - b);
-    return nums;
-  }, [verses]);
+  const currentBookMeta = useMemo(
+    () => CATHOLIC_CANON.find((b) => b.code === selectedBook) ?? CATHOLIC_CANON[0],
+    [selectedBook],
+  );
+
+  const chapters = useMemo(
+    () => Array.from(new Set(verses.map((v) => v.chapterNumber))).sort((a, b) => a - b),
+    [verses],
+  );
 
   useEffect(() => {
     if (!query.trim() && chapters.length > 0 && !chapters.includes(selectedChapter)) {
@@ -90,6 +112,15 @@ export function BibleTab({ language, fontSize, onChangeFontSize }: BibleTabProps
   }, [verses, query, selectedChapter]);
 
   const itemsByKey = useMemo(() => new Map(userItems.map((i) => [i.key, i])), [userItems]);
+  const filteredBooks = useMemo(
+    () => CATHOLIC_CANON.filter((b) => b.testament === testament),
+    [testament],
+  );
+
+  const chapterIndex = chapters.indexOf(selectedChapter);
+  const prevChapter = chapterIndex > 0 ? chapters[chapterIndex - 1] : null;
+  const nextChapter =
+    chapterIndex >= 0 && chapterIndex < chapters.length - 1 ? chapters[chapterIndex + 1] : null;
 
   async function refreshUserItems() {
     setUserItems(await getAllUserItems());
@@ -132,114 +163,164 @@ export function BibleTab({ language, fontSize, onChangeFontSize }: BibleTabProps
     setDownloadProgress(`73 livres prêts hors-ligne (${total} paquets vérifiés).`);
   }
 
-  const filteredBooks = CATHOLIC_CANON.filter((b) => b.testament === testament);
+  function goToChapter(ch: number) {
+    setSelectedChapter(ch);
+    setSelectedVerseRef(null);
+    setActiveNoteRef(null);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  const bookLabel = language === 'fr' ? currentBookMeta.nameFr : currentBookMeta.nameEn;
 
   return (
     <section aria-label="Bible catholique à 73 livres">
-      <div className="kedem-card">
-        <div style={{ position: 'relative', marginBottom: 12 }}>
-          <Search
-            size={16}
-            style={{ position: 'absolute', left: 12, top: 14, color: 'var(--ink-muted)' }}
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Rechercher (ex: Jean 3, 16 ou espérance)..."
-            aria-label="Rechercher un verset ou une référence"
-            className="kedem-input"
-            style={{ paddingLeft: 36 }}
-          />
-        </div>
+      {/* Barre de lecture compacte */}
+      <div
+        className="kedem-card"
+        style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 10 }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <button
+            type="button"
+            className="kedem-btn active"
+            style={{ minHeight: 40, padding: '0 14px', fontSize: '0.92rem' }}
+            onClick={() => {
+              setPickerStep('books');
+              setPickerOpen(true);
+            }}
+          >
+            <BookOpen size={16} />
+            <span>
+              {bookLabel} {query.trim() ? '' : selectedChapter}
+            </span>
+            <ChevronDown size={16} />
+          </button>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-          <div className="kedem-pill-row">
+          <div style={{ display: 'flex', gap: 6 }}>
             <button
               type="button"
-              className={`kedem-btn ${testament === 'Ancien' ? 'active' : ''}`}
-              onClick={() => setTestament('Ancien')}
-            >
-              Ancien (46)
-            </button>
-            <button
-              type="button"
-              className={`kedem-btn ${testament === 'Nouveau' ? 'active' : ''}`}
-              onClick={() => setTestament('Nouveau')}
-            >
-              Nouveau (27)
-            </button>
-          </div>
-
-          <div className="kedem-pill-row">
-            {(['sm', 'md', 'lg'] as const).map((sz, i) => (
-              <button
-                key={sz}
-                type="button"
-                className={`kedem-btn ${fontSize === sz ? 'active' : ''}`}
-                style={{ minHeight: 36, padding: '0 10px', fontSize: '0.78rem' }}
-                onClick={() => onChangeFontSize(sz)}
-              >
-                {i === 0 ? 'A−' : i === 1 ? 'A' : 'A+'}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6, marginBottom: 8 }}>
-          {filteredBooks.map((book) => (
-            <button
-              key={book.code}
-              type="button"
-              className={`kedem-btn ${selectedBook === book.code && !query ? 'primary' : ''}`}
-              style={{ flexShrink: 0, fontSize: '0.8rem', minHeight: 38 }}
+              aria-label="Rechercher dans la Bible"
+              className={`kedem-btn ${searchOpen || query.trim() ? 'active' : ''}`}
+              style={{ minHeight: 40, minWidth: 42, padding: '0 10px' }}
               onClick={() => {
-                setQuery('');
-                setSelectedBook(book.code);
-                setSelectedChapter(1);
+                setSearchOpen((v) => !v);
+                setSettingsOpen(false);
               }}
             >
-              {language === 'fr' ? book.nameFr : book.nameEn}
-              {book.isDeuterocanonical ? ' • Deut.' : ''}
+              <Search size={16} />
             </button>
-          ))}
+            <button
+              type="button"
+              aria-label="Taille du texte et téléchargement hors-ligne"
+              className={`kedem-btn ${settingsOpen ? 'active' : ''}`}
+              style={{ minHeight: 40, minWidth: 42, padding: '0 10px' }}
+              onClick={() => {
+                setSettingsOpen((v) => !v);
+                setSearchOpen(false);
+              }}
+            >
+              <SlidersHorizontal size={16} />
+            </button>
+          </div>
         </div>
 
-        {!query.trim() && chapters.length > 1 && (
-          <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4 }}>
-            {chapters.map((ch) => (
+        {(searchOpen || query.trim().length > 0) && (
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ position: 'relative', flex: 1 }}>
+              <Search
+                size={15}
+                style={{ position: 'absolute', left: 12, top: 13, color: 'var(--ink-muted)' }}
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setSelectedVerseRef(null);
+                }}
+                placeholder="Ex : Jean 3, 16 ou espérance..."
+                aria-label="Rechercher un verset ou une référence"
+                className="kedem-input"
+                style={{ paddingLeft: 34 }}
+              />
+            </div>
+            {query.trim() && (
               <button
-                key={ch}
                 type="button"
-                className={`kedem-btn ${selectedChapter === ch ? 'active' : ''}`}
-                style={{ flexShrink: 0, minHeight: 34, minWidth: 40, padding: '0 10px', fontSize: '0.78rem' }}
-                onClick={() => setSelectedChapter(ch)}
+                className="kedem-btn"
+                style={{ minHeight: 40, padding: '0 10px' }}
+                onClick={() => setQuery('')}
+                aria-label="Effacer la recherche"
               >
-                {ch}
+                <X size={15} />
               </button>
-            ))}
+            )}
           </div>
         )}
 
-        <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="kedem-btn"
-            style={{ minHeight: 36, fontSize: '0.78rem' }}
-            onClick={handleDownloadAll}
+        {settingsOpen && (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 8,
+              flexWrap: 'wrap',
+              paddingTop: 6,
+              borderTop: '1px solid var(--card-border)',
+            }}
           >
-            <Download size={14} />
-            Tout charger hors-ligne (73 livres)
-          </button>
-          {downloadProgress && (
-            <span style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>{downloadProgress}</span>
-          )}
-        </div>
+            <div className="kedem-pill-row">
+              {(['sm', 'md', 'lg'] as const).map((sz, i) => (
+                <button
+                  key={sz}
+                  type="button"
+                  className={`kedem-btn ${fontSize === sz ? 'active' : ''}`}
+                  style={{ minHeight: 36, padding: '0 12px', fontSize: '0.8rem' }}
+                  onClick={() => onChangeFontSize(sz)}
+                >
+                  {i === 0 ? 'A−' : i === 1 ? 'A' : 'A+'}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              className="kedem-btn"
+              style={{ minHeight: 36, fontSize: '0.78rem' }}
+              onClick={handleDownloadAll}
+            >
+              <Download size={14} />
+              Tout charger (73 livres)
+            </button>
+            {downloadProgress && (
+              <span style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', width: '100%' }}>
+                {downloadProgress}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
-      <div className="kedem-card">
+      {/* Corps de lecture fluide */}
+      <article className="kedem-card" style={{ padding: '20px 18px' }}>
+        <header style={{ marginBottom: 14, borderBottom: '1px solid var(--card-border)', paddingBottom: 10 }}>
+          <h2 className="kedem-serif" style={{ margin: 0, fontSize: '1.22rem' }}>
+            {query.trim()
+              ? `Résultats pour « ${query.trim()} »`
+              : `${bookLabel} — Chapitre ${selectedChapter}`}
+          </h2>
+          {!query.trim() && (
+            <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
+              Touchez un verset pour le surligner, noter ou partager.
+            </p>
+          )}
+        </header>
+
         {status === 'loading' && (
-          <p style={{ margin: 0, color: 'var(--ink-muted)' }}>Chargement depuis IndexedDB...</p>
+          <p style={{ margin: 0, color: 'var(--ink-muted)' }}>Chargement des Écritures...</p>
         )}
         {status === 'error' && (
           <p style={{ margin: 0, color: 'var(--liturgical)' }}>
@@ -251,10 +332,12 @@ export function BibleTab({ language, fontSize, onChangeFontSize }: BibleTabProps
             Aucun verset trouvé pour cette recherche.
           </p>
         )}
+
         {status === 'ready' && displayedVerses.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {displayedVerses.map((v) => {
               const ref = `${v.bookCode}:${v.chapterNumber}:${v.verseNumber}`;
+              const isSelected = selectedVerseRef === ref;
               const isSaved = itemsByKey.has(`bookmark:${ref}`);
               const highlight = itemsByKey.get(`highlight:${ref}`)?.color;
               const existingNote = itemsByKey.get(`note:${ref}`)?.noteText;
@@ -265,77 +348,116 @@ export function BibleTab({ language, fontSize, onChangeFontSize }: BibleTabProps
                   key={v.id}
                   className={highlight ? `hl-${highlight}` : undefined}
                   style={{
-                    padding: '10px 10px 12px',
+                    padding: '8px 10px',
                     borderRadius: 12,
-                    borderBottom: '1px solid var(--card-border)',
+                    border: isSelected ? '1px solid var(--accent)' : '1px solid transparent',
+                    backgroundColor: isSelected && !highlight ? 'rgba(232, 190, 90, 0.08)' : undefined,
+                    transition: 'border-color 0.15s ease',
                   }}
                 >
                   <p
                     className="kedem-serif"
-                    style={{ margin: '0 0 8px', lineHeight: 1.7, fontSize: FONT_SIZE_CSS[fontSize] }}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      setSelectedVerseRef((cur) => (cur === ref ? null : ref));
+                      if (isEditingNote) setActiveNoteRef(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedVerseRef((cur) => (cur === ref ? null : ref));
+                      }
+                    }}
+                    style={{
+                      margin: 0,
+                      lineHeight: 1.78,
+                      fontSize: FONT_SIZE_CSS[fontSize],
+                      cursor: 'pointer',
+                    }}
                   >
                     <span className="verse-num">
-                      {v.bookName} {v.chapterNumber},{v.verseNumber}
+                      {query.trim() ? `${v.bookName} ${v.chapterNumber},${v.verseNumber}` : v.verseNumber}
                     </span>
                     {v.text}
+                    {isSaved && (
+                      <Bookmark
+                        size={12}
+                        fill="currentColor"
+                        style={{ display: 'inline', marginLeft: 6, verticalAlign: 'middle', color: 'var(--accent)' }}
+                      />
+                    )}
                   </p>
 
                   {existingNote && !isEditingNote && (
-                    <p style={{ margin: '0 0 8px', fontSize: '0.82rem', color: 'var(--ink-muted)', fontStyle: 'italic' }}>
+                    <p style={{ margin: '6px 0 0', fontSize: '0.82rem', color: 'var(--ink-muted)', fontStyle: 'italic' }}>
                       Note : {existingNote}
                     </p>
                   )}
 
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      {HIGHLIGHT_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.color}
-                          type="button"
-                          aria-label={`Surligner en ${opt.label}`}
-                          onClick={() => handleHighlight(v, opt.color)}
-                          style={{
-                            width: 24,
-                            height: 24,
-                            borderRadius: '50%',
-                            border: highlight === opt.color ? '2px solid var(--ink)' : '1px solid var(--card-border)',
-                            backgroundColor: opt.hex,
-                            cursor: 'pointer',
-                          }}
-                        />
-                      ))}
-                    </div>
+                  {isSelected && (
+                    <div
+                      style={{
+                        marginTop: 10,
+                        paddingTop: 8,
+                        borderTop: '1px solid var(--card-border)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        {HIGHLIGHT_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.color}
+                            type="button"
+                            aria-label={`Surligner en ${opt.label}`}
+                            onClick={() => handleHighlight(v, opt.color)}
+                            style={{
+                              width: 24,
+                              height: 24,
+                              borderRadius: '50%',
+                              border: highlight === opt.color ? '2px solid var(--ink)' : '1px solid var(--card-border)',
+                              backgroundColor: opt.hex,
+                              cursor: 'pointer',
+                            }}
+                          />
+                        ))}
+                      </div>
 
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        type="button"
-                        aria-label="Ajouter une note"
-                        className={`kedem-btn ${existingNote ? 'active' : ''}`}
-                        style={{ minHeight: 36, minWidth: 38, padding: '0 10px' }}
-                        onClick={() => openNoteEditor(v)}
-                      >
-                        <NotebookPen size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Créer une carte image"
-                        className="kedem-btn"
-                        style={{ minHeight: 36, minWidth: 38, padding: '0 10px' }}
-                        onClick={() => setShareVerse(v)}
-                      >
-                        <ImageIcon size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={isSaved ? 'Retirer des favoris' : 'Ajouter aux favoris'}
-                        className={`kedem-btn ${isSaved ? 'active' : ''}`}
-                        style={{ minHeight: 36, minWidth: 38, padding: '0 10px' }}
-                        onClick={() => handleToggleBookmark(v)}
-                      >
-                        <Bookmark size={14} fill={isSaved ? 'currentColor' : 'none'} />
-                      </button>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button
+                          type="button"
+                          aria-label="Ajouter une note"
+                          className={`kedem-btn ${existingNote ? 'active' : ''}`}
+                          style={{ minHeight: 36, minWidth: 38, padding: '0 10px' }}
+                          onClick={() => openNoteEditor(v)}
+                        >
+                          <NotebookPen size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Créer une carte image"
+                          className="kedem-btn"
+                          style={{ minHeight: 36, minWidth: 38, padding: '0 10px' }}
+                          onClick={() => setShareVerse(v)}
+                        >
+                          <ImageIcon size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={isSaved ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                          className={`kedem-btn ${isSaved ? 'active' : ''}`}
+                          style={{ minHeight: 36, minWidth: 38, padding: '0 10px' }}
+                          onClick={() => handleToggleBookmark(v)}
+                        >
+                          <Bookmark size={14} fill={isSaved ? 'currentColor' : 'none'} />
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {isEditingNote && (
                     <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -354,7 +476,7 @@ export function BibleTab({ language, fontSize, onChangeFontSize }: BibleTabProps
                           style={{ minHeight: 36, fontSize: '0.8rem' }}
                           onClick={() => handleSaveNote(ref)}
                         >
-                          Enregistrer la note
+                          Enregistrer
                         </button>
                         <button
                           type="button"
@@ -372,7 +494,162 @@ export function BibleTab({ language, fontSize, onChangeFontSize }: BibleTabProps
             })}
           </div>
         )}
-      </div>
+
+        {/* Navigation continue fin de chapitre */}
+        {!query.trim() && chapters.length > 1 && (
+          <div
+            style={{
+              marginTop: 18,
+              paddingTop: 14,
+              borderTop: '1px solid var(--card-border)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              gap: 8,
+            }}
+          >
+            <button
+              type="button"
+              className="kedem-btn"
+              disabled={prevChapter === null}
+              onClick={() => prevChapter !== null && goToChapter(prevChapter)}
+              style={{ flex: 1, opacity: prevChapter === null ? 0.4 : 1 }}
+            >
+              <ChevronLeft size={16} />
+              {prevChapter !== null ? `Chapitre ${prevChapter}` : 'Début'}
+            </button>
+            <button
+              type="button"
+              className="kedem-btn primary"
+              disabled={nextChapter === null}
+              onClick={() => nextChapter !== null && goToChapter(nextChapter)}
+              style={{ flex: 1, opacity: nextChapter === null ? 0.4 : 1 }}
+            >
+              {nextChapter !== null ? `Chapitre ${nextChapter}` : 'Fin du livre'}
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        )}
+      </article>
+
+      {/* Modale grille Livres -> Chapitres */}
+      {pickerOpen && (
+        <div className="kedem-modal-backdrop" role="dialog" aria-modal="true" aria-label="Choisir un livre et un chapitre">
+          <div className="kedem-modal" style={{ maxHeight: '85dvh', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong>
+                {pickerStep === 'books' ? 'Choisir un livre (73 livres)' : `${bookLabel} — Chapitre`}
+              </strong>
+              <button
+                type="button"
+                className="kedem-btn"
+                style={{ minHeight: 36, padding: '0 10px' }}
+                onClick={() => setPickerOpen(false)}
+                aria-label="Fermer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {pickerStep === 'books' ? (
+              <>
+                <div className="kedem-pill-row">
+                  <button
+                    type="button"
+                    className={`kedem-btn ${testament === 'Nouveau' ? 'active' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => setTestament('Nouveau')}
+                  >
+                    Nouveau (27)
+                  </button>
+                  <button
+                    type="button"
+                    className={`kedem-btn ${testament === 'Ancien' ? 'active' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => setTestament('Ancien')}
+                  >
+                    Ancien (46)
+                  </button>
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                    gap: 8,
+                    overflowY: 'auto',
+                    paddingRight: 2,
+                  }}
+                >
+                  {filteredBooks.map((book) => (
+                    <button
+                      key={book.code}
+                      type="button"
+                      className={`kedem-btn ${selectedBook === book.code ? 'primary' : ''}`}
+                      style={{
+                        justifyContent: 'space-between',
+                        minHeight: 42,
+                        padding: '6px 10px',
+                        fontSize: '0.82rem',
+                        textAlign: 'left',
+                      }}
+                      onClick={() => {
+                        setQuery('');
+                        setSelectedBook(book.code);
+                        setSelectedChapter(1);
+                        setSelectedVerseRef(null);
+                        setPickerStep('chapters');
+                      }}
+                    >
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {language === 'fr' ? book.nameFr : book.nameEn}
+                      </span>
+                      {book.isDeuterocanonical && (
+                        <span style={{ fontSize: '0.68rem', opacity: 0.8 }}>Deut.</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="kedem-btn"
+                  style={{ alignSelf: 'flex-start', minHeight: 36, fontSize: '0.82rem' }}
+                  onClick={() => setPickerStep('books')}
+                >
+                  <ChevronLeft size={15} />
+                  Changer de livre
+                </button>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
+                    gap: 8,
+                    overflowY: 'auto',
+                  }}
+                >
+                  {(chapters.length > 0 ? chapters : [1]).map((ch) => (
+                    <button
+                      key={ch}
+                      type="button"
+                      className={`kedem-btn ${selectedChapter === ch ? 'primary' : ''}`}
+                      style={{ minHeight: 42, padding: 0, fontSize: '0.9rem' }}
+                      onClick={() => {
+                        goToChapter(ch);
+                        setPickerOpen(false);
+                      }}
+                    >
+                      {ch}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {shareVerse && (
         <ShareCardModal

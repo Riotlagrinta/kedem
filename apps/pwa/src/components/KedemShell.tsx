@@ -15,18 +15,22 @@ import { TodayTab } from './TodayTab';
 import { BibleTab } from './BibleTab';
 import { RemindersTab } from './RemindersTab';
 import { ProfileTab } from './ProfileTab';
+import { EmotionalOnboardingModal } from './EmotionalOnboardingModal';
 
 type TabKey = 'today' | 'bible' | 'reminders' | 'profile';
 
 export function KedemShell() {
   const [activeTab, setActiveTab] = useState<TabKey>('today');
   const [prefs, setPrefs] = useState<LocalReminderPrefs>(() => createDefaultPrefs());
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
+  const [checkInOpen, setCheckInOpen] = useState(false);
   const liturgy = useMemo(() => getLiturgicalDay(new Date()), []);
 
   useEffect(() => {
     void ensureStarterVerses();
     void loadReminderPrefs().then((loaded) => {
       setPrefs(loaded);
+      setPrefsLoaded(true);
       document.documentElement.dataset.ambiance = loaded.ambiance;
     });
 
@@ -73,7 +77,10 @@ export function KedemShell() {
             liturgy={liturgy}
             language={prefs.language}
             viewMode={prefs.liturgyViewMode}
+            emotionalState={prefs.emotionalState}
+            selectedThemes={prefs.selectedThemes}
             onChangeViewMode={(liturgyViewMode) => void handleSavePrefs({ ...prefs, liturgyViewMode })}
+            onOpenCheckIn={() => setCheckInOpen(true)}
           />
         )}
         {activeTab === 'bible' && (
@@ -86,6 +93,29 @@ export function KedemShell() {
         {activeTab === 'reminders' && <RemindersTab prefs={prefs} onSavePrefs={handleSavePrefs} />}
         {activeTab === 'profile' && <ProfileTab prefs={prefs} onSavePrefs={handleSavePrefs} />}
       </main>
+
+      {((prefsLoaded && !prefs.onboardingCompleted) || checkInOpen) && (
+        <EmotionalOnboardingModal
+          initialEmotion={prefs.emotionalState}
+          initialFrequency={prefs.verseFrequency}
+          onComplete={(res) => {
+            setCheckInOpen(false);
+            void handleSavePrefs({
+              ...prefs,
+              onboardingCompleted: true,
+              emotionalState: res.emotionalState,
+              selectedThemes: res.selectedThemes,
+              verseFrequency: res.verseFrequency,
+            });
+          }}
+          onSkip={() => {
+            setCheckInOpen(false);
+            if (!prefs.onboardingCompleted) {
+              void handleSavePrefs({ ...prefs, onboardingCompleted: true });
+            }
+          }}
+        />
+      )}
 
       <div className="kedem-tabbar-wrap">
         <nav className="kedem-tabbar" aria-label="Navigation principale">

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { EMOTIONAL_STATES, getEmotionalStateById } from '@kedem/shared';
 import { parseReferenceQuery } from '../db';
 import { buildPrayerSchedules, detectPushCapability } from '../push-client';
 import {
@@ -194,8 +195,14 @@ describe('PWA — Recherche, Auth JWT, Détection Push iOS & Validation Zod', ()
       prayerPresets: { morning: true, angelus12: true, angelus18: false, evening: false },
       liturgyViewMode: 'gospel_only',
       ambiance: 'auto',
+      onboardingCompleted: true,
+      emotionalState: 'anxieux',
     });
     expect(slots).toHaveLength(3);
     expect(slots.map((s) => s.time)).toEqual(['06:00', '12:00', '15:00']);
+
+    expect(EMOTIONAL_STATES.length).toBe(6);
+    expect(getEmotionalStateById('anxieux')?.recommendedThemes).toEqual(['paix', 'esperance', 'priere']);
+    expect(getEmotionalStateById('eprouve')?.recommendedThemes).toContain('force');
   });
 });

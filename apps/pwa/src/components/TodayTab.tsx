@@ -1,9 +1,20 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { BookOpen, Image as ImageIcon, Share2 } from 'lucide-react';
-import type { LiturgicalColor, LiturgicalDay } from '@kedem/shared';
-import { loadLectionaryReadings, type ResolvedReading } from '@/lib/db';
+import { BookOpen, Heart, Image as ImageIcon, Share2 } from 'lucide-react';
+import {
+  getEmotionalStateById,
+  type EmotionalStateId,
+  type LiturgicalColor,
+  type LiturgicalDay,
+  type ThemeId,
+  type Verse,
+} from '@kedem/shared';
+import {
+  loadLectionaryReadings,
+  loadPersonalizedVerseForDay,
+  type ResolvedReading,
+} from '@/lib/db';
 import { DailyCommentsSection } from './DailyCommentsSection';
 import { ShareCardModal } from './ShareCardModal';
 
@@ -11,7 +22,10 @@ interface TodayTabProps {
   liturgy: LiturgicalDay;
   language: 'fr' | 'en';
   viewMode: 'gospel_only' | 'full_missal';
+  emotionalState?: EmotionalStateId;
+  selectedThemes: readonly ThemeId[];
   onChangeViewMode: (mode: 'gospel_only' | 'full_missal') => void;
+  onOpenCheckIn: () => void;
 }
 
 const COLOR_DOT: Record<LiturgicalColor, string> = {
@@ -28,8 +42,17 @@ const READING_LABEL: Record<string, string> = {
   gospel: 'Évangile',
 };
 
-export function TodayTab({ liturgy, language, viewMode, onChangeViewMode }: TodayTabProps) {
+export function TodayTab({
+  liturgy,
+  language,
+  viewMode,
+  emotionalState,
+  selectedThemes,
+  onChangeViewMode,
+  onOpenCheckIn,
+}: TodayTabProps) {
   const [readings, setReadings] = useState<ResolvedReading[]>([]);
+  const [heartVerse, setHeartVerse] = useState<Verse | null>(null);
   const [copied, setCopied] = useState(false);
   const [shareModalData, setShareModalData] = useState<{ text: string; ref: string } | null>(null);
 
@@ -42,6 +65,23 @@ export function TodayTab({ liturgy, language, viewMode, onChangeViewMode }: Toda
       active = false;
     };
   }, [liturgy.cycleKey, liturgy.season, language]);
+
+  useEffect(() => {
+    let active = true;
+    void loadPersonalizedVerseForDay(
+      emotionalState,
+      selectedThemes,
+      language,
+      liturgy.isoDate,
+    ).then((verse) => {
+      if (active) setHeartVerse(verse);
+    });
+    return () => {
+      active = false;
+    };
+  }, [emotionalState, selectedThemes, language, liturgy.isoDate]);
+
+  const emotionMeta = getEmotionalStateById(emotionalState);
 
   const gospel = readings.find((r) => r.reading.readingType === 'gospel');
   const gospelRef = gospel
@@ -78,6 +118,56 @@ export function TodayTab({ liturgy, language, viewMode, onChangeViewMode }: Toda
 
   return (
     <section aria-label="Liturgie du jour">
+      {heartVerse && (
+        <article className="kedem-card">
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 8,
+              marginBottom: 8,
+              flexWrap: 'wrap',
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', fontWeight: 600, color: 'var(--accent)' }}>
+              <Heart size={15} />
+              {emotionMeta ? `Pour votre cœur • ${emotionMeta.labelFr}` : 'Parole pour votre cœur'}
+            </span>
+            <button
+              type="button"
+              className="kedem-btn"
+              style={{ minHeight: 34, padding: '0 10px', fontSize: '0.76rem' }}
+              onClick={onOpenCheckIn}
+            >
+              Adapter mon état
+            </button>
+          </div>
+          <p className="kedem-serif" style={{ margin: '0 0 8px', fontSize: '1.05rem', lineHeight: 1.65 }}>
+            « {heartVerse.text} »
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
+              — {heartVerse.bookName} {heartVerse.chapterNumber}, {heartVerse.verseNumber}
+            </span>
+            <button
+              type="button"
+              className="kedem-btn"
+              style={{ minHeight: 34, padding: '0 10px', fontSize: '0.76rem' }}
+              onClick={() =>
+                setShareModalData({
+                  text: heartVerse.text,
+                  ref: `${heartVerse.bookName} ${heartVerse.chapterNumber}, ${heartVerse.verseNumber}`,
+                })
+              }
+            >
+              <ImageIcon size={14} />
+              Carte
+            </button>
+          </div>
+        </article>
+      )}
+
       <div className="kedem-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span className="liturgy-badge">

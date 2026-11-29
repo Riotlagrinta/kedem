@@ -2,7 +2,69 @@
  * Kédem — 12 thèmes spirituels et configurations typographiques
  */
 
-import type { FontPair, FontTokens, SpiritualTheme } from './types.js';
+import type {
+  EmotionalStateId,
+  EmotionalStateOption,
+  FontPair,
+  FontTokens,
+  SpiritualTheme,
+} from './types.js';
+
+export const EMOTIONAL_STATES: readonly EmotionalStateOption[] = [
+  {
+    id: 'anxieux',
+    labelFr: 'Anxieux ou inquiet',
+    labelEn: 'Anxious or worried',
+    subtitleFr: 'Retrouver le calme intérieur et la paix du Christ',
+    recommendedThemes: ['paix', 'esperance', 'priere'],
+    defaultFrequency: 3,
+  },
+  {
+    id: 'eprouve',
+    labelFr: 'Fatigué ou éprouvé',
+    labelEn: 'Tired or struggling',
+    subtitleFr: 'Puiser force, courage et réconfort',
+    recommendedThemes: ['force', 'esperance', 'misericorde'],
+    defaultFrequency: 3,
+  },
+  {
+    id: 'reconnaissant',
+    labelFr: 'Reconnaissant & joyeux',
+    labelEn: 'Grateful & joyful',
+    subtitleFr: 'Rendre grâce et louer le Seigneur chaque jour',
+    recommendedThemes: ['gratitude', 'amour-pardon', 'famille'],
+    defaultFrequency: 2,
+  },
+  {
+    id: 'doute',
+    labelFr: 'Dans le doute ou un choix',
+    labelEn: 'Seeking guidance',
+    subtitleFr: 'Chercher la sagesse, la lumière et la foi',
+    recommendedThemes: ['foi', 'sagesse', 'temps-liturgiques'],
+    defaultFrequency: 3,
+  },
+  {
+    id: 'seul',
+    labelFr: 'Seul ou cœur blessé',
+    labelEn: 'Lonely or hurt',
+    subtitleFr: 'Accueillir la tendresse, le pardon et la présence',
+    recommendedThemes: ['misericorde', 'amour-pardon', 'famille'],
+    defaultFrequency: 4,
+  },
+  {
+    id: 'travail',
+    labelFr: 'Tourné vers mes projets',
+    labelEn: 'Focused on work',
+    subtitleFr: 'Offrir son effort et agir avec droiture',
+    recommendedThemes: ['travail', 'sagesse', 'foi'],
+    defaultFrequency: 2,
+  },
+];
+
+export function getEmotionalStateById(id?: EmotionalStateId | null): EmotionalStateOption | undefined {
+  if (!id) return undefined;
+  return EMOTIONAL_STATES.find((state) => state.id === id);
+}
 
 export const SPIRITUAL_THEMES: readonly SpiritualTheme[] = [
   { id: 'paix', labelFr: 'Paix', labelEn: 'Peace', descriptionFr: 'Apaiser le cœur et demeurer dans la confiance' },

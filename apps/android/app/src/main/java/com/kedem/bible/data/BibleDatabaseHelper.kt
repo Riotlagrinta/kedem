@@ -87,6 +87,34 @@ class BibleDatabaseHelper(private val context: Context) :
         return if (results.isEmpty() && bookCode == "JHN") fallbackVerses(bookCode) else results
     }
 
+    fun getVerseByRef(bookCode: String, chapter: Int, verse: Int): BibleVerseRow? {
+        val db = readableDatabase
+        val sql = """
+            SELECT v.id, v.book_code, COALESCE(b.name_fr, v.book_code), v.chapter, v.verse, v.text
+            FROM verses v
+            LEFT JOIN books b ON b.code = v.book_code
+            WHERE v.book_code = ? AND v.chapter = ? AND v.verse = ?
+            LIMIT 1
+        """.trimIndent()
+        try {
+            db.rawQuery(sql, arrayOf(bookCode, chapter.toString(), verse.toString())).use { cursor ->
+                if (cursor.moveToFirst()) {
+                    return BibleVerseRow(
+                        id = cursor.getString(0),
+                        bookCode = cursor.getString(1),
+                        bookName = cursor.getString(2),
+                        chapter = cursor.getInt(3),
+                        verse = cursor.getInt(4),
+                        text = cursor.getString(5),
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            // Repli ci-dessous
+        }
+        return fallbackVerses("JHN").firstOrNull()
+    }
+
     fun getLectionaryForDay(cycleKey: String, season: LiturgicalSeason): List<LectionaryBlock> {
         val db = readableDatabase
         val fallbackKey = when (season) {

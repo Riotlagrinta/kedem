@@ -7,6 +7,8 @@ export type {
   AmbianceMode,
   BookCode,
   BookMetadata,
+  EmotionalStateId,
+  EmotionalStateOption,
   FontPair,
   FontTokens,
   LectionaryReading,
@@ -46,4 +48,9 @@ export {
   getWeekdayCycle,
 } from './liturgy.js';
 
-export { FONT_PAIR_TOKENS, SPIRITUAL_THEMES } from './themes.js';
+export {
+  EMOTIONAL_STATES,
+  FONT_PAIR_TOKENS,
+  SPIRITUAL_THEMES,
+  getEmotionalStateById,
+} from './themes.js';

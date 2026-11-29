@@ -22,20 +22,29 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -55,12 +64,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -74,6 +89,9 @@ import com.kedem.bible.data.LectionaryBlock
 import com.kedem.bible.data.UserNotesDatabaseHelper
 import com.kedem.bible.data.UserVerseState
 import com.kedem.bible.domain.CatholicCanon
+import com.kedem.bible.domain.EmotionalCheckIn
+import com.kedem.bible.domain.EmotionalPrefsStore
+import com.kedem.bible.domain.EmotionalState
 import com.kedem.bible.domain.LiturgicalDay
 import com.kedem.bible.domain.LiturgicalEngine
 import com.kedem.bible.domain.Testament
@@ -123,12 +141,25 @@ class MainActivity : ComponentActivity() {
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val dbHelper = BibleDatabaseHelper(application)
     private val userDb = UserNotesDatabaseHelper(application)
+    private val emotionalPrefs = EmotionalPrefsStore(application)
 
     private val _liturgicalDay = MutableStateFlow(LiturgicalEngine.getLiturgicalDay())
     val liturgicalDay: StateFlow<LiturgicalDay> = _liturgicalDay
 
     private val _lectionary = MutableStateFlow<List<LectionaryBlock>>(emptyList())
     val lectionary: StateFlow<List<LectionaryBlock>> = _lectionary
+
+    private val _emotionalState = MutableStateFlow(emotionalPrefs.getSelectedEmotion())
+    val emotionalState: StateFlow<EmotionalState?> = _emotionalState
+
+    private val _onboardingCompleted = MutableStateFlow(emotionalPrefs.isOnboardingCompleted())
+    val onboardingCompleted: StateFlow<Boolean> = _onboardingCompleted
+
+    private val _preferredFrequency = MutableStateFlow(emotionalPrefs.getVerseFrequency())
+    val preferredFrequency: StateFlow<Int> = _preferredFrequency
+
+    private val _heartVerse = MutableStateFlow<BibleVerseRow?>(null)
+    val heartVerse: StateFlow<BibleVerseRow?> = _heartVerse
 
     private val _selectedBookCode = MutableStateFlow("JHN")
     val selectedBookCode: StateFlow<String> = _selectedBookCode
@@ -151,8 +182,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _lectionary.value = dbHelper.getLectionaryForDay(day.cycleKey, day.season)
             _userStates.value = userDb.getAllStates()
         }
+        loadHeartVerse()
         loadBook("JHN")
         checkForUpdate(silent = true)
+    }
+
+    private fun loadHeartVerse() {
+        val day = _liturgicalDay.value
+        val emotion = _emotionalState.value
+        viewModelScope.launch(Dispatchers.IO) {
+            val ref = EmotionalCheckIn.pickVerseRefForDate(emotion, day.date.toString())
+            _heartVerse.value = dbHelper.getVerseByRef(ref.bookCode, ref.chapter, ref.verse)
+        }
+    }
+
+    fun saveEmotionalCheckIn(state: EmotionalState, frequency: Int) {
+        emotionalPrefs.saveSelection(state, frequency)
+        _emotionalState.value = state
+        _preferredFrequency.value = frequency
+        _onboardingCompleted.value = true
+        loadHeartVerse()
+    }
+
+    fun skipEmotionalCheckIn() {
+        emotionalPrefs.markSkipped()
+        _onboardingCompleted.value = true
     }
 
     fun loadBook(bookCode: String) {
@@ -251,6 +305,11 @@ fun KedemAppScreen(
     val userStates by viewModel.userStates.collectAsStateWithLifecycle()
     val ambiance by viewModel.ambiance.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val onboardingCompleted by viewModel.onboardingCompleted.collectAsStateWithLifecycle()
+    val emotionalState by viewModel.emotionalState.collectAsStateWithLifecycle()
+    val preferredFrequency by viewModel.preferredFrequency.collectAsStateWithLifecycle()
+    val heartVerse by viewModel.heartVerse.collectAsStateWithLifecycle()
+    var checkInOpen by remember { mutableStateOf(false) }
 
     Scaffold(
         bottomBar = {
@@ -302,7 +361,14 @@ fun KedemAppScreen(
             )
 
             when (selectedTab) {
-                0 -> TodayAndroidTab(liturgy = liturgy, lectionary = lectionary, onShareText = onShareText)
+                0 -> TodayAndroidTab(
+                    liturgy = liturgy,
+                    lectionary = lectionary,
+                    emotionalState = emotionalState,
+                    heartVerse = heartVerse,
+                    onOpenCheckIn = { checkInOpen = true },
+                    onShareText = onShareText,
+                )
                 1 -> BibleAndroidTab(
                     selectedBook = selectedBook,
                     verses = verses,
@@ -325,12 +391,102 @@ fun KedemAppScreen(
             }
         }
     }
+
+    if (!onboardingCompleted || checkInOpen) {
+        EmotionalCheckInDialog(
+            initialState = emotionalState,
+            initialFrequency = preferredFrequency,
+            onConfirm = { selectedState, freq ->
+                checkInOpen = false
+                viewModel.saveEmotionalCheckIn(selectedState, freq)
+            },
+            onDismiss = {
+                checkInOpen = false
+                viewModel.skipEmotionalCheckIn()
+            },
+        )
+    }
+}
+
+@Composable
+private fun EmotionalCheckInDialog(
+    initialState: EmotionalState?,
+    initialFrequency: Int,
+    onConfirm: (EmotionalState, Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selected by remember { mutableStateOf(initialState ?: EmotionalState.ANXIEUX) }
+    var frequency by remember { mutableIntStateOf(if (initialFrequency > 0) initialFrequency else 3) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Filled.Favorite, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text("Comment va votre cœur ?")
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "Kédem adapte vos versets du jour à votre état du moment. Ce choix reste privé sur votre appareil.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                EmotionalState.entries.forEach { state ->
+                    val isSelected = selected == state
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = {
+                            selected = state
+                            if (initialState == null) frequency = state.defaultFrequency
+                        },
+                        label = {
+                            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                                Text(state.labelFr, style = MaterialTheme.typography.labelLarge)
+                                Text(state.subtitleFr, style = MaterialTheme.typography.bodySmall)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Text("Rythme quotidien :", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(1 to "1/j Doux", 3 to "3/j Équilibré", 5 to "5/j Soutenu").forEach { (value, label) ->
+                        FilterChip(
+                            selected = frequency == value,
+                            onClick = { frequency = value },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(selected, frequency) }) {
+                Text("Personnaliser")
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) {
+                Text("Passer")
+            }
+        },
+    )
 }
 
 @Composable
 private fun TodayAndroidTab(
     liturgy: LiturgicalDay,
     lectionary: List<LectionaryBlock>,
+    emotionalState: EmotionalState?,
+    heartVerse: BibleVerseRow?,
+    onOpenCheckIn: () -> Unit,
     onShareText: (String) -> Unit,
 ) {
     var fullMissal by remember { mutableStateOf(false) }
@@ -342,6 +498,59 @@ private fun TodayAndroidTab(
         contentPadding = PaddingValues(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (heartVerse != null) {
+            item {
+                val refLabel = "${heartVerse.bookName} ${heartVerse.chapter}, ${heartVerse.verse}"
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = emotionalState?.let { "Pour votre cœur • ${it.labelFr}" }
+                                    ?: "Parole pour votre cœur",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedButton(onClick = onOpenCheckIn) {
+                                Text("Mon état")
+                            }
+                        }
+                        Text(
+                            text = "« ${heartVerse.text} »",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "— $refLabel",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    onShareText("« ${heartVerse.text} »\n— $refLabel (Kédem)")
+                                },
+                            ) {
+                                Icon(Icons.Filled.Share, contentDescription = null)
+                                Text("Partager", modifier = Modifier.padding(start = 6.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -441,10 +650,21 @@ private fun BibleAndroidTab(
     var testament by remember { mutableStateOf(Testament.NOUVEAU) }
     var query by remember { mutableStateOf("") }
     var selectedChapter by remember { mutableIntStateOf(1) }
-    var textSizeSp by remember { mutableIntStateOf(17) }
+    var textSizeSp by remember { mutableIntStateOf(18) }
+    var pickerOpen by remember { mutableStateOf(false) }
+    var pickerBooksStep by remember { mutableStateOf(true) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var fontPanelOpen by remember { mutableStateOf(false) }
+    var selectedVerseRef by remember { mutableStateOf<String?>(null) }
     var editingNoteRef by remember { mutableStateOf<String?>(null) }
     var noteDraft by remember { mutableStateOf("") }
 
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    val currentBookMeta = remember(selectedBook) {
+        CatholicCanon.byCode[selectedBook] ?: CatholicCanon.books.first()
+    }
     val filteredBooks = remember(testament) {
         CatholicCanon.books.filter { it.testament == testament }
     }
@@ -454,177 +674,381 @@ private fun BibleAndroidTab(
     val displayedVerses = remember(verses, query, selectedChapter) {
         if (query.isNotBlank()) verses else verses.filter { it.chapter == selectedChapter }
     }
+    val chapterIdx = chapters.indexOf(selectedChapter)
+    val prevChapter = if (chapterIdx > 0) chapters[chapterIdx - 1] else null
+    val nextChapter = if (chapterIdx >= 0 && chapterIdx < chapters.lastIndex) chapters[chapterIdx + 1] else null
 
-    OutlinedTextField(
-        value = query,
-        onValueChange = {
-            query = it
-            onSearch(it)
-        },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        label = { Text("Recherche FTS5 hors-ligne") },
-    )
+    fun navigateChapter(ch: Int) {
+        selectedChapter = ch
+        selectedVerseRef = null
+        editingNoteRef = null
+        scope.launch { listState.animateScrollToItem(0) }
+    }
 
+    // Barre de lecture compacte sur une ligne
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = testament == Testament.ANCIEN,
-                onClick = { testament = Testament.ANCIEN },
-                label = { Text("Ancien (46)") },
+        Button(
+            onClick = {
+                pickerBooksStep = true
+                pickerOpen = true
+            },
+        ) {
+            Text(
+                text = if (query.isBlank()) "${currentBookMeta.nameFr} $selectedChapter" else currentBookMeta.nameFr,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            FilterChip(
-                selected = testament == Testament.NOUVEAU,
-                onClick = { testament = Testament.NOUVEAU },
-                label = { Text("Nouveau (27)") },
-            )
+            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            OutlinedButton(onClick = { textSizeSp = maxOf(14, textSizeSp - 2) }) { Text("A-") }
-            OutlinedButton(onClick = { textSizeSp = minOf(24, textSizeSp + 2) }) { Text("A+") }
-        }
-    }
 
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(filteredBooks, key = { it.code }) { book ->
-            FilterChip(
-                selected = selectedBook == book.code && query.isBlank(),
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(
                 onClick = {
-                    query = ""
-                    selectedChapter = 1
-                    onSelectBook(book.code)
+                    searchOpen = !searchOpen
+                    fontPanelOpen = false
                 },
-                label = { Text(if (book.isDeuterocanonical) "${book.nameFr} •" else book.nameFr) },
-            )
-        }
-    }
-
-    if (query.isBlank() && chapters.size > 1) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(chapters, key = { it }) { ch ->
-                FilterChip(
-                    selected = selectedChapter == ch,
-                    onClick = { selectedChapter = ch },
-                    label = { Text("$ch") },
-                )
+            ) {
+                Icon(Icons.Filled.Search, contentDescription = "Rechercher")
+            }
+            OutlinedButton(
+                onClick = {
+                    fontPanelOpen = !fontPanelOpen
+                    searchOpen = false
+                },
+            ) {
+                Text("Aa")
             }
         }
     }
 
-    LazyColumn(
-        contentPadding = PaddingValues(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(displayedVerses, key = { it.id }) { v ->
-            val ref = "${v.bookCode}:${v.chapter}:${v.verse}"
-            val state = userStates[ref] ?: UserVerseState()
-            val cardBg = state.highlight?.let { Color(it.hex) } ?: MaterialTheme.colorScheme.surface
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+    if (searchOpen || query.isNotBlank()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = {
+                    query = it
+                    selectedVerseRef = null
+                    onSearch(it)
+                },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("Ex : Jean 3, 16 ou espérance") },
+            )
+            if (query.isNotBlank()) {
+                OutlinedButton(
+                    onClick = {
+                        query = ""
+                        onSearch("")
+                    },
                 ) {
+                    Icon(Icons.Filled.Close, contentDescription = "Effacer")
+                }
+            }
+        }
+    }
+
+    if (fontPanelOpen) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Taille du texte ($textSizeSp sp)", style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { textSizeSp = maxOf(14, textSizeSp - 2) }) { Text("A-") }
+                OutlinedButton(onClick = { textSizeSp = minOf(24, textSizeSp + 2) }) { Text("A+") }
+            }
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item {
+                Column(modifier = Modifier.padding(bottom = 8.dp)) {
                     Text(
-                        text = "${v.bookName} ${v.chapter},${v.verse}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary,
+                        text = if (query.isNotBlank()) {
+                            "Résultats pour « ${query.trim()} »"
+                        } else {
+                            "${currentBookMeta.nameFr} — Chapitre $selectedChapter"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
                     )
+                    if (query.isBlank()) {
+                        Text(
+                            text = "Touchez un verset pour le surligner, noter ou partager.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+
+            items(displayedVerses, key = { it.id }) { v ->
+                val ref = "${v.bookCode}:${v.chapter}:${v.verse}"
+                val state = userStates[ref] ?: UserVerseState()
+                val isSelected = selectedVerseRef == ref
+                val bgColor = when {
+                    state.highlight != null -> Color(state.highlight.hex)
+                    isSelected -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    else -> Color.Transparent
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(bgColor)
+                        .clickable {
+                            selectedVerseRef = if (isSelected) null else ref
+                            if (editingNoteRef == ref && isSelected) editingNoteRef = null
+                        }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val numberLabel = if (query.isNotBlank()) "${v.bookName} ${v.chapter},${v.verse} " else "${v.verse} "
+                    val bookmarkMark = if (state.bookmarked) " ★" else ""
                     Text(
-                        text = v.text,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = textSizeSp.sp),
+                        text = buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = (textSizeSp - 3).sp,
+                                ),
+                            ) {
+                                append(numberLabel)
+                            }
+                            append(v.text)
+                            if (bookmarkMark.isNotEmpty()) {
+                                withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) {
+                                    append(bookmarkMark)
+                                }
+                            }
+                        },
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = textSizeSp.sp,
+                            lineHeight = (textSizeSp + 8).sp,
+                        ),
                     )
 
-                    if (!state.note.isNullOrBlank()) {
+                    if (!state.note.isNullOrBlank() && editingNoteRef != ref) {
                         Text(
                             text = "Note : ${state.note}",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
 
-                    HorizontalDivider()
+                    if (isSelected) {
+                        HorizontalDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                HighlightColor.entries.forEach { hl ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(hl.hex).copy(alpha = 0.85f))
+                                            .border(
+                                                width = if (state.highlight == hl) 2.dp else 1.dp,
+                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                                                shape = CircleShape,
+                                            )
+                                            .clickable {
+                                                onHighlight(ref, if (state.highlight == hl) null else hl)
+                                            },
+                                    )
+                                }
+                            }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            HighlightColor.entries.forEach { hl ->
-                                Box(
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(hl.hex).copy(alpha = 0.85f))
-                                        .border(
-                                            width = if (state.highlight == hl) 2.dp else 1.dp,
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                                            shape = CircleShape,
-                                        )
-                                        .clickable {
-                                            onHighlight(ref, if (state.highlight == hl) null else hl)
-                                        },
-                                )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (editingNoteRef == ref) {
+                                            editingNoteRef = null
+                                        } else {
+                                            editingNoteRef = ref
+                                            noteDraft = state.note ?: ""
+                                        }
+                                    },
+                                ) { Text("Note") }
+
+                                OutlinedButton(onClick = { onToggleBookmark(ref) }) {
+                                    Icon(
+                                        Icons.Filled.Bookmark,
+                                        contentDescription = "Favori",
+                                        tint = if (state.bookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = { onShareText("${v.bookName} ${v.chapter},${v.verse} — ${v.text}") },
+                                ) {
+                                    Icon(Icons.Filled.Share, contentDescription = "Partager")
+                                }
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(
-                                onClick = {
-                                    if (editingNoteRef == ref) {
+                        if (editingNoteRef == ref) {
+                            OutlinedTextField(
+                                value = noteDraft,
+                                onValueChange = { noteDraft = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Note personnelle") },
+                                shape = RoundedCornerShape(12.dp),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        onSaveNote(ref, noteDraft)
                                         editingNoteRef = null
-                                    } else {
-                                        editingNoteRef = ref
-                                        noteDraft = state.note ?: ""
-                                    }
-                                },
-                            ) { Text("Note") }
-
-                            OutlinedButton(onClick = { onToggleBookmark(ref) }) {
-                                Icon(
-                                    Icons.Filled.Bookmark,
-                                    contentDescription = "Favori",
-                                    tint = if (state.bookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-
-                            OutlinedButton(
-                                onClick = { onShareText("${v.bookName} ${v.chapter},${v.verse} — ${v.text}") },
-                            ) {
-                                Icon(Icons.Filled.Share, contentDescription = "Partager")
+                                    },
+                                ) { Text("Enregistrer") }
+                                OutlinedButton(onClick = { editingNoteRef = null }) { Text("Annuler") }
                             }
                         }
                     }
+                }
+            }
 
-                    if (editingNoteRef == ref) {
-                        OutlinedTextField(
-                            value = noteDraft,
-                            onValueChange = { noteDraft = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Note personnelle") },
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = {
-                                    onSaveNote(ref, noteDraft)
-                                    editingNoteRef = null
-                                },
-                            ) { Text("Enregistrer") }
-                            OutlinedButton(onClick = { editingNoteRef = null }) { Text("Annuler") }
+            if (query.isBlank() && chapters.size > 1) {
+                item {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { prevChapter?.let(::navigateChapter) },
+                            enabled = prevChapter != null,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(prevChapter?.let { "← Chap. $it" } ?: "Début")
+                        }
+                        Button(
+                            onClick = { nextChapter?.let(::navigateChapter) },
+                            enabled = nextChapter != null,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(nextChapter?.let { "Chap. $it →" } ?: "Fin")
                         }
                     }
                 }
             }
         }
+    }
+
+    if (pickerOpen) {
+        AlertDialog(
+            onDismissRequest = { pickerOpen = false },
+            title = {
+                Text(
+                    if (pickerBooksStep) "Choisir un livre (73 livres)" else "${currentBookMeta.nameFr} — Chapitre",
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (pickerBooksStep) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = testament == Testament.NOUVEAU,
+                                onClick = { testament = Testament.NOUVEAU },
+                                label = { Text("Nouveau (27)") },
+                            )
+                            FilterChip(
+                                selected = testament == Testament.ANCIEN,
+                                onClick = { testament = Testament.ANCIEN },
+                                label = { Text("Ancien (46)") },
+                            )
+                        }
+                        filteredBooks.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                pair.forEach { book ->
+                                    FilterChip(
+                                        selected = selectedBook == book.code,
+                                        onClick = {
+                                            query = ""
+                                            selectedChapter = 1
+                                            selectedVerseRef = null
+                                            onSelectBook(book.code)
+                                            pickerBooksStep = false
+                                        },
+                                        label = {
+                                            Text(
+                                                text = if (book.isDeuterocanonical) "${book.nameFr} •" else book.nameFr,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (pair.size == 1) {
+                                    Box(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    } else {
+                        OutlinedButton(onClick = { pickerBooksStep = true }) {
+                            Text("← Changer de livre")
+                        }
+                        val chapterList = if (chapters.isNotEmpty()) chapters else listOf(1)
+                        chapterList.chunked(4).forEach { rowCh ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                rowCh.forEach { ch ->
+                                    FilterChip(
+                                        selected = selectedChapter == ch,
+                                        onClick = {
+                                            navigateChapter(ch)
+                                            pickerOpen = false
+                                        },
+                                        label = { Text("$ch") },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                repeat(4 - rowCh.size) {
+                                    Box(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                OutlinedButton(onClick = { pickerOpen = false }) { Text("Fermer") }
+            },
+        )
     }
 }
 

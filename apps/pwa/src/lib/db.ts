@@ -1,9 +1,12 @@
 import {
   CATHOLIC_CANON,
+  getEmotionalStateById,
   type BookCode,
+  type EmotionalStateId,
   type LectionaryReading,
   type LiturgicalSeason,
   type ThemeId,
+  type ThemedVerseEntry,
   type Verse,
 } from '@kedem/shared';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
@@ -40,6 +43,8 @@ export interface LocalReminderPrefs {
   };
   liturgyViewMode: 'gospel_only' | 'full_missal';
   ambiance: 'auto' | 'soleil' | 'etoiles';
+  onboardingCompleted: boolean;
+  emotionalState?: EmotionalStateId;
 }
 
 interface KedemDBSchema extends DBSchema {
@@ -402,6 +407,7 @@ export function createDefaultPrefs(): LocalReminderPrefs {
     },
     liturgyViewMode: 'gospel_only',
     ambiance: 'auto',
+    onboardingCompleted: false,
   };
 }
 
@@ -419,4 +425,56 @@ export async function loadReminderPrefs(): Promise<LocalReminderPrefs> {
 export async function saveReminderPrefs(prefs: LocalReminderPrefs): Promise<void> {
   const db = await getOfflineDB();
   await db.put('settings', prefs);
+}
+
+/**
+ * Sélectionne un verset du jour adapté à l'état émotionnel / thèmes choisis.
+ * Déterministe par date + état pour garder le même verset tout au long de la journée.
+ */
+export async function loadPersonalizedVerseForDay(
+  emotionalState: EmotionalStateId | undefined,
+  selectedThemes: readonly ThemeId[],
+  language: 'fr' | 'en',
+  isoDate: string,
+): Promise<Verse> {
+  const emotionMeta = getEmotionalStateById(emotionalState);
+  const targetThemes =
+    emotionMeta && emotionMeta.recommendedThemes.length > 0
+      ? emotionMeta.recommendedThemes
+      : selectedThemes;
+
+  const seedStr = `${isoDate}:${emotionalState ?? targetThemes.join(',')}`;
+  let hash = 0;
+  for (let i = 0; i < seedStr.length; i++) {
+    hash = (hash * 31 + seedStr.charCodeAt(i)) >>> 0;
+  }
+
+  if (typeof fetch !== 'undefined') {
+    try {
+      const res = await fetch('/bible/themes.json');
+      if (res.ok) {
+        const entries = (await res.json()) as ThemedVerseEntry[];
+        const matching =
+          targetThemes.length > 0
+            ? entries.filter((entry) => targetThemes.includes(entry.themeId))
+            : entries;
+        const pool = matching.length > 0 ? matching : entries;
+        if (pool.length > 0) {
+          const picked = pool[hash % pool.length];
+          const [bookRaw, chapStr, verseStr] = picked.verseRef.split(':');
+          const chapterNumber = Number(chapStr);
+          const verseNumber = Number(verseStr);
+          const bookVerses = await getVersesByBook(bookRaw as BookCode, language);
+          const resolved = bookVerses.find(
+            (v) => v.chapterNumber === chapterNumber && v.verseNumber === verseNumber,
+          );
+          if (resolved) return resolved;
+        }
+      }
+    } catch {
+      // Repli silencieux sur STARTER_VERSES hors-ligne
+    }
+  }
+
+  return STARTER_VERSES[hash % STARTER_VERSES.length];
 }

@@ -95,6 +95,23 @@ export interface ThemedVerseEntry {
   themeId: ThemeId;
 }
 
+export type EmotionalStateId =
+  | 'anxieux'
+  | 'eprouve'
+  | 'reconnaissant'
+  | 'doute'
+  | 'seul'
+  | 'travail';
+
+export interface EmotionalStateOption {
+  id: EmotionalStateId;
+  labelFr: string;
+  labelEn: string;
+  subtitleFr: string;
+  recommendedThemes: readonly ThemeId[];
+  defaultFrequency: number;
+}
+
 export type ReadingType = 'first_reading' | 'psalm' | 'second_reading' | 'gospel';
 
 export interface LectionaryReading {
