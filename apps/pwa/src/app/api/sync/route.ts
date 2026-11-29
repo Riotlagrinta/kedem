@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getSql } from '@/lib/neon';
+import { extractBearerClaims, isAuthConfigured } from '@/lib/server-auth';
 import { SyncItemsSchema } from '@/lib/validation';
 
 export async function POST(req: NextRequest) {
-  const authHeader = req.headers.get('authorization');
-  if (!authHeader?.startsWith('Bearer ')) {
+  if (!isAuthConfigured()) {
+    return NextResponse.json({ error: 'Base Neon non configurée' }, { status: 503 });
+  }
+
+  const claims = extractBearerClaims(req.headers.get('authorization'));
+  if (!claims) {
     return NextResponse.json({ error: 'Non authentifié' }, { status: 401 });
   }
-  const token = authHeader.slice('Bearer '.length);
 
   let rawBody: unknown;
   try {
@@ -23,64 +28,38 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !anonKey) {
-    return NextResponse.json({ error: 'Supabase non configuré' }, { status: 503 });
-  }
-
-  const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    headers: { apikey: anonKey, Authorization: `Bearer ${token}` },
-  });
-  if (!userRes.ok) {
-    return NextResponse.json({ error: 'Session invalide' }, { status: 401 });
-  }
-  const user = (await userRes.json()) as { id: string };
-
-  if (parsed.data.items.length > 0) {
-    const rows = parsed.data.items.map((item) => ({
-      user_id: user.id,
-      item_type: item.itemType,
-      translation_code: item.translationCode,
-      verse_ref: item.verseRef,
-      color: item.color ?? null,
-      note_text: item.noteText ?? null,
-      updated_at: new Date().toISOString(),
-    }));
-
-    const upsertRes = await fetch(
-      `${supabaseUrl}/rest/v1/user_sync_items?on_conflict=user_id,item_type,verse_ref`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: anonKey,
-          Authorization: `Bearer ${token}`,
-          Prefer: 'resolution=merge-duplicates',
-        },
-        body: JSON.stringify(rows),
-      },
-    );
-
-    if (!upsertRes.ok) {
-      return NextResponse.json({ error: 'Échec synchronisation cloud' }, { status: 502 });
+  try {
+    const sql = getSql();
+    for (const item of parsed.data.items) {
+      await sql`
+        INSERT INTO public.user_sync_items (user_id, item_type, translation_code, verse_ref, color, note_text, updated_at)
+        VALUES (
+          ${claims.sub}::uuid,
+          ${item.itemType},
+          ${item.translationCode},
+          ${item.verseRef},
+          ${item.color ?? null},
+          ${item.noteText ?? null},
+          now()
+        )
+        ON CONFLICT (user_id, item_type, verse_ref)
+        DO UPDATE SET
+          translation_code = EXCLUDED.translation_code,
+          color = EXCLUDED.color,
+          note_text = EXCLUDED.note_text,
+          updated_at = now()
+      `;
     }
+
+    const items = await sql`
+      SELECT item_type, verse_ref, color, note_text, updated_at
+      FROM public.user_sync_items
+      WHERE user_id = ${claims.sub}::uuid
+      ORDER BY updated_at DESC
+    `;
+
+    return NextResponse.json({ ok: true, items });
+  } catch {
+    return NextResponse.json({ error: 'Échec synchronisation Neon' }, { status: 502 });
   }
-
-  const fetchRes = await fetch(
-    `${supabaseUrl}/rest/v1/user_sync_items?user_id=eq.${user.id}&select=item_type,verse_ref,color,note_text,updated_at`,
-    {
-      headers: {
-        apikey: anonKey,
-        Authorization: `Bearer ${token}`,
-      },
-    },
-  );
-
-  if (!fetchRes.ok) {
-    return NextResponse.json({ error: 'Échec lecture cloud' }, { status: 502 });
-  }
-
-  const cloudItems = await fetchRes.json();
-  return NextResponse.json({ ok: true, items: cloudItems });
 }

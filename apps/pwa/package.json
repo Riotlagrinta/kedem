@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@kedem/shared": "file:../shared",
+    "@neondatabase/serverless": "^0.10.4",
     "idb": "^8.0.0",
     "lucide-react": "^0.460.0",
     "next": "^15.1.0",

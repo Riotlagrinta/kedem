@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getSql, isDatabaseConfigured } from '@/lib/neon';
+import { extractBearerClaims } from '@/lib/server-auth';
 import { PushSubscribeSchema } from '@/lib/validation';
 
 export async function POST(req: NextRequest) {
@@ -17,50 +19,57 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const data = parsed.data;
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!supabaseUrl || !serviceRoleKey) {
+  if (!isDatabaseConfigured()) {
     return NextResponse.json(
       {
         ok: true,
         mode: 'local_only',
-        message: 'Variables Supabase absentes : préférences conservées en local uniquement.',
+        message: 'DATABASE_URL absent : préférences conservées en local uniquement.',
       },
       { status: 202 },
     );
   }
 
-  const response = await fetch(`${supabaseUrl}/rest/v1/push_subscriptions?on_conflict=endpoint`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: serviceRoleKey,
-      Authorization: `Bearer ${serviceRoleKey}`,
-      Prefer: 'resolution=merge-duplicates',
-    },
-    body: JSON.stringify({
-      install_id: data.installId,
-      platform: data.platform,
-      endpoint: data.subscription.endpoint,
-      subscription_json: data.subscription,
-      verse_frequency: data.verseFrequency,
-      window_start: data.windowStart,
-      window_end: data.windowEnd,
-      selected_themes: data.selectedThemes,
-      timezone: data.timezone,
-      is_active: data.verseFrequency > 0,
-      updated_at: new Date().toISOString(),
-    }),
-  });
+  const data = parsed.data;
+  const claims = extractBearerClaims(req.headers.get('authorization'));
 
-  if (!response.ok) {
-    return NextResponse.json(
-      { error: 'Échec de persistance Supabase', status: response.status },
-      { status: 502 },
-    );
+  try {
+    const sql = getSql();
+    await sql`
+      INSERT INTO public.push_subscriptions (
+        user_id, install_id, platform, endpoint, subscription_json,
+        verse_frequency, window_start, window_end, selected_themes, timezone, is_active, updated_at
+      )
+      VALUES (
+        ${claims?.sub ?? null}::uuid,
+        ${data.installId},
+        ${data.platform},
+        ${data.subscription.endpoint},
+        ${JSON.stringify(data.subscription)}::jsonb,
+        ${data.verseFrequency},
+        ${data.windowStart}::time,
+        ${data.windowEnd}::time,
+        ${data.selectedThemes},
+        ${data.timezone},
+        ${data.verseFrequency > 0},
+        now()
+      )
+      ON CONFLICT (endpoint)
+      DO UPDATE SET
+        user_id = COALESCE(EXCLUDED.user_id, public.push_subscriptions.user_id),
+        install_id = EXCLUDED.install_id,
+        platform = EXCLUDED.platform,
+        subscription_json = EXCLUDED.subscription_json,
+        verse_frequency = EXCLUDED.verse_frequency,
+        window_start = EXCLUDED.window_start,
+        window_end = EXCLUDED.window_end,
+        selected_themes = EXCLUDED.selected_themes,
+        timezone = EXCLUDED.timezone,
+        is_active = EXCLUDED.is_active,
+        updated_at = now()
+    `;
+    return NextResponse.json({ ok: true, mode: 'stored_cloud' }, { status: 200 });
+  } catch {
+    return NextResponse.json({ error: 'Échec de persistance Neon' }, { status: 502 });
   }
-
-  return NextResponse.json({ ok: true, mode: 'stored_cloud' }, { status: 200 });
 }

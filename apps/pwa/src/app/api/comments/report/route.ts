@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getSql } from '@/lib/neon';
+import { extractBearerClaims, isAuthConfigured } from '@/lib/server-auth';
 import { CommentReportSchema } from '@/lib/validation';
 
 export async function POST(req: NextRequest) {
-  const authHeader = req.headers.get('authorization');
-  if (!authHeader?.startsWith('Bearer ')) {
+  if (!isAuthConfigured()) {
+    return NextResponse.json({ error: 'Base Neon non configurée' }, { status: 503 });
+  }
+
+  const claims = extractBearerClaims(req.headers.get('authorization'));
+  if (!claims) {
     return NextResponse.json({ error: 'Connexion requise pour signaler' }, { status: 401 });
   }
-  const token = authHeader.slice('Bearer '.length);
 
   let rawBody: unknown;
   try {
@@ -23,37 +28,15 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !anonKey) {
-    return NextResponse.json({ error: 'Supabase non configuré' }, { status: 503 });
+  try {
+    const sql = getSql();
+    await sql`
+      INSERT INTO public.comment_reports (comment_id, reporter_id, reason)
+      VALUES (${parsed.data.commentId}::uuid, ${claims.sub}::uuid, ${parsed.data.reason})
+      ON CONFLICT (comment_id, reporter_id) DO NOTHING
+    `;
+    return NextResponse.json({ ok: true }, { status: 201 });
+  } catch {
+    return NextResponse.json({ error: 'Signalement impossible' }, { status: 400 });
   }
-
-  const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    headers: { apikey: anonKey, Authorization: `Bearer ${token}` },
-  });
-  if (!userRes.ok) {
-    return NextResponse.json({ error: 'Session expirée ou invalide' }, { status: 401 });
-  }
-  const user = (await userRes.json()) as { id: string };
-
-  const insertRes = await fetch(`${supabaseUrl}/rest/v1/comment_reports`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: anonKey,
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      comment_id: parsed.data.commentId,
-      reporter_id: user.id,
-      reason: parsed.data.reason,
-    }),
-  });
-
-  if (!insertRes.ok) {
-    return NextResponse.json({ error: 'Signalement déjà enregistré ou impossible' }, { status: 400 });
-  }
-
-  return NextResponse.json({ ok: true }, { status: 201 });
 }

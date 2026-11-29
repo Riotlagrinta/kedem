@@ -14,7 +14,7 @@ export default function PrivacyPage() {
           <strong>Données locales :</strong> vos favoris, surlignages, notes et préférences restent stockés sur votre appareil (IndexedDB / SQLite).
         </p>
         <p style={{ lineHeight: 1.65 }}>
-          <strong>Données cloud (optionnelles) :</strong> si vous créez un compte pour synchroniser vos notes ou publier un commentaire du jour, seule votre adresse e-mail et vos éléments synchronisés sont stockés sur Supabase avec chiffrement et isolation par ligne (RLS). Vous pouvez demander ou effectuer la suppression de votre compte et de vos données à tout moment.
+          <strong>Données cloud (optionnelles) :</strong> si vous créez un compte pour synchroniser vos notes ou publier un commentaire du jour, seule votre adresse e-mail, votre mot de passe haché et vos éléments synchronisés sont stockés sur notre base PostgreSQL sécurisée (Neon). Vous pouvez supprimer votre compte et toutes ses données cloud en 1 clic depuis l’onglet Profil.
         </p>
         <div className="kedem-pill-row">
           <Link href="/app" className="kedem-btn primary" style={{ textDecoration: 'none' }}>

@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { Flag, MessageSquare, Send } from 'lucide-react';
-import { getStoredSession } from '@/lib/supabase-auth';
+import { getStoredSession } from '@/lib/auth-client';
 
 interface DailyCommentRow {
   id: string;
   liturgy_date: string;
   content: string;
   created_at: string;
-  user_id: string;
+  author_name?: string;
 }
 
 interface DailyCommentsSectionProps {
@@ -115,7 +115,7 @@ export function DailyCommentsSection({ liturgyDate }: DailyCommentsSectionProps)
 
       {!configured ? (
         <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
-          Mode hors-ligne / Guest actif. Configurez Supabase pour activer les partages quotidiens modérés et le bouton « Signaler ».
+          Mode hors-ligne / Guest actif. La base cloud Neon n’est pas encore connectée sur cet environnement.
         </p>
       ) : (
         <>
@@ -151,7 +151,14 @@ export function DailyCommentsSection({ liturgyDate }: DailyCommentsSectionProps)
                     alignItems: 'flex-start',
                   }}
                 >
-                  <p style={{ margin: 0, fontSize: '0.88rem', lineHeight: 1.5 }}>{c.content}</p>
+                  <div>
+                    {c.author_name && (
+                      <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--liturgical)', marginBottom: 2 }}>
+                        {c.author_name}
+                      </div>
+                    )}
+                    <p style={{ margin: 0, fontSize: '0.88rem', lineHeight: 1.5 }}>{c.content}</p>
+                  </div>
                   <button
                     type="button"
                     className="kedem-btn"

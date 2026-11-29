@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import webpush, { type PushSubscription } from 'web-push';
+import { getSql, isDatabaseConfigured } from '@/lib/neon';
 import { STARTER_VERSES } from '@/lib/starter-verses';
 
 interface StoredSubscriptionRow {
@@ -59,34 +60,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Clés VAPID manquantes' }, { status: 503 });
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !serviceRoleKey) {
-    return NextResponse.json({ error: 'Configuration Supabase serveur manquante' }, { status: 503 });
+  if (!isDatabaseConfigured()) {
+    return NextResponse.json({ error: 'DATABASE_URL Neon manquant' }, { status: 503 });
   }
 
   webpush.setVapidDetails(vapidSubject, vapidPublic, vapidPrivate);
 
-  const listRes = await fetch(
-    `${supabaseUrl}/rest/v1/push_subscriptions?is_active=eq.true&verse_frequency=gt.0&select=id,endpoint,subscription_json,verse_frequency,window_start,window_end,timezone`,
-    {
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-      },
-    },
-  );
+  const sql = getSql();
+  const rows = (await sql`
+    SELECT id, endpoint, subscription_json, verse_frequency, window_start::text, window_end::text, timezone
+    FROM public.push_subscriptions
+    WHERE is_active = true AND verse_frequency > 0
+  `) as StoredSubscriptionRow[];
 
-  if (!listRes.ok) {
-    return NextResponse.json({ error: 'Lecture abonnements impossible' }, { status: 502 });
-  }
-
-  const rows = (await listRes.json()) as StoredSubscriptionRow[];
   const verse = STARTER_VERSES[Math.floor(Math.random() * STARTER_VERSES.length)];
   const payload = JSON.stringify({
     title: `Kédem — ${verse.bookName} ${verse.chapterNumber}, ${verse.verseNumber}`,
     body: verse.text,
-    url: '/',
+    url: '/app',
   });
 
   let sent = 0;
@@ -103,15 +94,7 @@ export async function POST(req: NextRequest) {
       const statusCode = (err as { statusCode?: number }).statusCode;
       if (statusCode === 404 || statusCode === 410) {
         deactivated++;
-        await fetch(`${supabaseUrl}/rest/v1/push_subscriptions?id=eq.${row.id}`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            apikey: serviceRoleKey,
-            Authorization: `Bearer ${serviceRoleKey}`,
-          },
-          body: JSON.stringify({ is_active: false }),
-        });
+        await sql`UPDATE public.push_subscriptions SET is_active = false WHERE id = ${row.id}::uuid`;
       }
     }
   }

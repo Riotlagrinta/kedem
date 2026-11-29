@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getSql, isDatabaseConfigured } from '@/lib/neon';
+import { extractBearerClaims, isAuthConfigured } from '@/lib/server-auth';
 import { DailyCommentSchema } from '@/lib/validation';
 
 export async function GET(req: NextRequest) {
@@ -7,37 +9,36 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Format de date invalide' }, { status: 400 });
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !anonKey) {
+  if (!isDatabaseConfigured()) {
     return NextResponse.json({ comments: [], configured: false });
   }
 
-  const res = await fetch(
-    `${supabaseUrl}/rest/v1/daily_comments?liturgy_date=eq.${dateParam}&status=eq.visible&select=id,liturgy_date,content,created_at,user_id&order=created_at.desc&limit=50`,
-    {
-      headers: {
-        apikey: anonKey,
-        Authorization: `Bearer ${anonKey}`,
-      },
-      cache: 'no-store',
-    },
-  );
-
-  if (!res.ok) {
+  try {
+    const sql = getSql();
+    const comments = await sql`
+      SELECT c.id, c.liturgy_date::text AS liturgy_date, c.content, c.created_at, u.display_name AS author_name
+      FROM public.daily_comments c
+      JOIN public.users u ON u.id = c.user_id
+      WHERE c.liturgy_date = ${dateParam}::date
+        AND c.status = 'visible'
+      ORDER BY c.created_at DESC
+      LIMIT 50
+    `;
+    return NextResponse.json({ comments, configured: true });
+  } catch {
     return NextResponse.json({ error: 'Erreur lecture commentaires' }, { status: 502 });
   }
-
-  const comments = await res.json();
-  return NextResponse.json({ comments, configured: true });
 }
 
 export async function POST(req: NextRequest) {
-  const authHeader = req.headers.get('authorization');
-  if (!authHeader?.startsWith('Bearer ')) {
+  if (!isAuthConfigured()) {
+    return NextResponse.json({ error: 'Base Neon non configurée' }, { status: 503 });
+  }
+
+  const claims = extractBearerClaims(req.headers.get('authorization'));
+  if (!claims) {
     return NextResponse.json({ error: 'Connexion requise pour commenter' }, { status: 401 });
   }
-  const token = authHeader.slice('Bearer '.length);
 
   let rawBody: unknown;
   try {
@@ -54,44 +55,35 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !anonKey) {
-    return NextResponse.json({ error: 'Supabase non configuré' }, { status: 503 });
-  }
-
-  // Vérifier l'utilisateur réel auprès de Supabase Auth
-  const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    headers: { apikey: anonKey, Authorization: `Bearer ${token}` },
-  });
-  if (!userRes.ok) {
-    return NextResponse.json({ error: 'Session expirée ou invalide' }, { status: 401 });
-  }
-  const user = (await userRes.json()) as { id: string };
-
-  const insertRes = await fetch(`${supabaseUrl}/rest/v1/daily_comments`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: anonKey,
-      Authorization: `Bearer ${token}`,
-      Prefer: 'return=representation',
-    },
-    body: JSON.stringify({
-      liturgy_date: parsed.data.liturgyDate,
-      user_id: user.id,
-      content: parsed.data.content,
-      status: 'visible',
-    }),
-  });
-
-  if (!insertRes.ok) {
+  const todayIso = new Date().toISOString().slice(0, 10);
+  if (parsed.data.liturgyDate !== todayIso) {
     return NextResponse.json(
-      { error: 'Publication refusée (commentaires limités au jour même)' },
+      { error: 'Les commentaires sont limités à la liturgie du jour même' },
       { status: 403 },
     );
   }
 
-  const created = await insertRes.json();
-  return NextResponse.json({ comment: created[0] ?? null }, { status: 201 });
+  try {
+    const sql = getSql();
+    const rows = (await sql`
+      INSERT INTO public.daily_comments (liturgy_date, user_id, content, status)
+      VALUES (${parsed.data.liturgyDate}::date, ${claims.sub}::uuid, ${parsed.data.content}, 'visible')
+      RETURNING id, liturgy_date::text AS liturgy_date, content, created_at
+    `) as { id: string; liturgy_date: string; content: string; created_at: string }[];
+
+    const userRows = (await sql`
+      SELECT display_name FROM public.users WHERE id = ${claims.sub}::uuid LIMIT 1
+    `) as { display_name: string }[];
+
+    return NextResponse.json(
+      {
+        comment: rows[0]
+          ? { ...rows[0], author_name: userRows[0]?.display_name ?? 'Pèlerin' }
+          : null,
+      },
+      { status: 201 },
+    );
+  } catch {
+    return NextResponse.json({ error: 'Impossible de publier ce commentaire' }, { status: 500 });
+  }
 }

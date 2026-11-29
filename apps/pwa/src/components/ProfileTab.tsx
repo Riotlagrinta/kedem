@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Cloud, LogOut } from 'lucide-react';
+import { Cloud, LogOut, Trash2 } from 'lucide-react';
 import type { AmbianceMode } from '@kedem/shared';
 import {
   getAllUserItems,
@@ -12,12 +12,12 @@ import {
   type LocalUserItem,
 } from '@/lib/db';
 import {
+  deleteAccount,
   getStoredSession,
-  isSupabaseConfigured,
   saveSession,
   signInWithEmailPassword,
   type AuthSession,
-} from '@/lib/supabase-auth';
+} from '@/lib/auth-client';
 
 interface ProfileTabProps {
   prefs: LocalReminderPrefs;
@@ -26,6 +26,8 @@ interface ProfileTabProps {
 
 export function ProfileTab({ prefs, onSavePrefs }: ProfileTabProps) {
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [cloudReady, setCloudReady] = useState<boolean>(true);
+  const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authFeedback, setAuthFeedback] = useState('');
@@ -33,15 +35,22 @@ export function ProfileTab({ prefs, onSavePrefs }: ProfileTabProps) {
 
   useEffect(() => {
     setSession(getStoredSession());
+    void fetch('/api/health')
+      .then((r) => r.json())
+      .then((d: { database?: string }) => {
+        setCloudReady(d.database === 'connected');
+      })
+      .catch(() => undefined);
   }, []);
 
   async function handleAuth(mode: 'login' | 'signup') {
     setAuthFeedback('');
-    const result = await signInWithEmailPassword(email.trim(), password, mode);
+    const result = await signInWithEmailPassword(email.trim(), password, mode, displayName.trim() || undefined);
     if (result.error) {
       setAuthFeedback(result.error);
     } else {
       if (result.session) setSession(result.session);
+      setPassword('');
       setAuthFeedback(result.message);
     }
   }
@@ -91,11 +100,22 @@ export function ProfileTab({ prefs, onSavePrefs }: ProfileTabProps) {
         updatedAt: row.updated_at,
       }));
       await mergeCloudUserItems(merged);
-      setAuthFeedback(`Synchronisé (${merged.length} élément(s) sauvegardé(s) dans le cloud).`);
+      setAuthFeedback(`Synchronisé (${merged.length} élément(s) sauvegardé(s) sur Neon).`);
     } catch {
       setAuthFeedback('Réseau indisponible pour la synchronisation.');
     } finally {
       setSyncing(false);
+    }
+  }
+
+  async function handleDeleteAccount() {
+    if (!session) return;
+    const res = await deleteAccount(session.accessToken);
+    if (res.ok) {
+      setSession(null);
+      setAuthFeedback('Compte cloud supprimé définitivement (données locales conservées).');
+    } else {
+      setAuthFeedback(res.error ?? 'Suppression impossible.');
     }
   }
 
@@ -144,11 +164,11 @@ export function ProfileTab({ prefs, onSavePrefs }: ProfileTabProps) {
       </div>
 
       <div className="kedem-card">
-        <strong style={{ display: 'block', marginBottom: 6 }}>Compte optionnel & Synchro Cloud</strong>
+        <strong style={{ display: 'block', marginBottom: 6 }}>Compte optionnel &amp; Synchro Cloud (Neon)</strong>
         {session ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-muted)' }}>
-              Connecté en tant que <strong>{session.email}</strong>
+              Connecté en tant que <strong>{session.displayName ?? session.email}</strong> ({session.email})
             </p>
             <div className="kedem-pill-row">
               <button type="button" className="kedem-btn primary" disabled={syncing} onClick={handleCloudSync}>
@@ -167,10 +187,26 @@ export function ProfileTab({ prefs, onSavePrefs }: ProfileTabProps) {
                 <LogOut size={15} />
                 Déconnexion
               </button>
+              <button
+                type="button"
+                className="kedem-btn"
+                onClick={handleDeleteAccount}
+                title="Supprimer définitivement le compte cloud"
+              >
+                <Trash2 size={15} />
+                Supprimer le compte
+              </button>
             </div>
           </div>
-        ) : isSupabaseConfigured() ? (
+        ) : cloudReady ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <input
+              type="text"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="Prénom ou pseudo (pour inscription)"
+              className="kedem-input"
+            />
             <input
               type="email"
               value={email}
@@ -182,7 +218,7 @@ export function ProfileTab({ prefs, onSavePrefs }: ProfileTabProps) {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Mot de passe"
+              placeholder="Mot de passe (8 caractères min.)"
               className="kedem-input"
             />
             <div className="kedem-pill-row">
@@ -196,7 +232,7 @@ export function ProfileTab({ prefs, onSavePrefs }: ProfileTabProps) {
           </div>
         ) : (
           <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
-            Mode <strong>Guest-First</strong> actif : tout est stocké localement sur votre appareil. Ajoutez les clés Supabase dans <code>.env.local</code> pour activer la sauvegarde cloud optionnelle.
+            Mode <strong>Guest-First</strong> actif : tout est stocké localement sur votre appareil.
           </p>
         )}
         {authFeedback && (
@@ -205,7 +241,7 @@ export function ProfileTab({ prefs, onSavePrefs }: ProfileTabProps) {
       </div>
 
       <div className="kedem-card">
-        <strong style={{ display: 'block', marginBottom: 6 }}>Sources bibliques & Mentions légales</strong>
+        <strong style={{ display: 'block', marginBottom: 6 }}>Sources bibliques &amp; Mentions légales</strong>
         <p style={{ margin: '0 0 10px', fontSize: '0.82rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
           Textes FR : <em>Sainte Bible néo-Crampon Libre</em> (© 2022 Fraternité de Tibériade, licence CC BY-SA 4.0). Textes EN : <em>World English Bible Catholic Edition</em> (Domaine public).
         </p>
@@ -214,7 +250,7 @@ export function ProfileTab({ prefs, onSavePrefs }: ProfileTabProps) {
             Confidentialité
           </Link>
           <Link href="/conditions" className="kedem-btn" style={{ textDecoration: 'none' }}>
-            Conditions & Droits
+            Conditions &amp; Droits
           </Link>
         </div>
       </div>

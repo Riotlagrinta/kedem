@@ -13,6 +13,7 @@ apps/android/app/src/main/assets/*.sqlite
 apps/android/app/src/main/assets/*.schema.sql
 __pycache__/
 .vercel/
+*.tsbuildinfo
 
 .vercel
 .env*

@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+export const AuthCredentialsSchema = z.object({
+  email: z.string().trim().email('Adresse e-mail invalide').max(160),
+  password: z.string().min(8, 'Mot de passe de 8 caractères minimum').max(128),
+  displayName: z.string().trim().min(1).max(60).optional(),
+});
+
 export const PushSubscribeSchema = z.object({
   installId: z.string().trim().min(8).max(128),
   platform: z.enum(['web_ios', 'web_other', 'android']),
