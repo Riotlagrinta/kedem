@@ -20,6 +20,16 @@ export const PushSubscribeSchema = z.object({
   windowStart: z.string().regex(/^\d{2}:\d{2}$/),
   windowEnd: z.string().regex(/^\d{2}:\d{2}$/),
   selectedThemes: z.array(z.string().min(1)).max(12),
+  prayerSchedules: z
+    .array(
+      z.object({
+        key: z.string().trim().min(1).max(32),
+        time: z.string().regex(/^\d{2}:\d{2}$/),
+        label: z.string().trim().min(1).max(80),
+      }),
+    )
+    .max(8)
+    .default([]),
   timezone: z.string().min(2).max(64).default('Africa/Lome'),
 });
 

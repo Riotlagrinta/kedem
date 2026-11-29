@@ -10,6 +10,7 @@ import {
   saveReminderPrefs,
   type LocalReminderPrefs,
 } from '@/lib/db';
+import { syncPushPreferencesIfSubscribed } from '@/lib/push-client';
 import { TodayTab } from './TodayTab';
 import { BibleTab } from './BibleTab';
 import { RemindersTab } from './RemindersTab';
@@ -38,6 +39,7 @@ export function KedemShell() {
     setPrefs(next);
     document.documentElement.dataset.ambiance = next.ambiance;
     await saveReminderPrefs(next);
+    void syncPushPreferencesIfSubscribed(next).catch(() => undefined);
   }
 
   return (

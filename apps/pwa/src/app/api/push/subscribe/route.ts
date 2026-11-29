@@ -38,7 +38,8 @@ export async function POST(req: NextRequest) {
     await sql`
       INSERT INTO public.push_subscriptions (
         user_id, install_id, platform, endpoint, subscription_json,
-        verse_frequency, window_start, window_end, selected_themes, timezone, is_active, updated_at
+        verse_frequency, window_start, window_end, selected_themes, prayer_schedules_json,
+        timezone, is_active, updated_at
       )
       VALUES (
         ${claims?.sub ?? null}::uuid,
@@ -50,8 +51,9 @@ export async function POST(req: NextRequest) {
         ${data.windowStart}::time,
         ${data.windowEnd}::time,
         ${data.selectedThemes},
+        ${JSON.stringify(data.prayerSchedules)}::jsonb,
         ${data.timezone},
-        ${data.verseFrequency > 0},
+        ${data.verseFrequency > 0 || data.prayerSchedules.length > 0},
         now()
       )
       ON CONFLICT (endpoint)
@@ -64,6 +66,7 @@ export async function POST(req: NextRequest) {
         window_start = EXCLUDED.window_start,
         window_end = EXCLUDED.window_end,
         selected_themes = EXCLUDED.selected_themes,
+        prayer_schedules_json = EXCLUDED.prayer_schedules_json,
         timezone = EXCLUDED.timezone,
         is_active = EXCLUDED.is_active,
         updated_at = now()

@@ -1,17 +1,20 @@
 import { timingSafeEqual } from 'node:crypto';
+import type { Verse } from '@kedem/shared';
 import { NextRequest, NextResponse } from 'next/server';
 import webpush, { type PushSubscription } from 'web-push';
 import { getSql, isDatabaseConfigured } from '@/lib/neon';
-import { STARTER_VERSES } from '@/lib/starter-verses';
+import {
+  buildPushNotificationPayload,
+  evaluateDispatchAction,
+  getFallbackStarterVerse,
+  pickThemeVerseRef,
+  type PushSubscriptionScheduleRow,
+  type ThemeVerseRef,
+} from '@/lib/push-scheduler';
 
-interface StoredSubscriptionRow {
-  id: string;
+interface StoredSubscriptionRow extends PushSubscriptionScheduleRow {
   endpoint: string;
   subscription_json: PushSubscription;
-  verse_frequency: number;
-  window_start: string;
-  window_end: string;
-  timezone: string;
 }
 
 function verifyBearerSecret(authHeader: string | null, expectedSecret: string): boolean {
@@ -22,27 +25,60 @@ function verifyBearerSecret(authHeader: string | null, expectedSecret: string): 
   return timingSafeEqual(provided, expected);
 }
 
-function isWithinUserWindow(timezone: string, windowStart: string, windowEnd: string): boolean {
+async function loadThemeRefs(origin: string): Promise<ThemeVerseRef[]> {
   try {
-    const formatter = new Intl.DateTimeFormat('en-GB', {
-      timeZone: timezone,
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
-    const hhmm = formatter.format(new Date());
-    const start = windowStart.slice(0, 5);
-    const end = windowEnd.slice(0, 5);
-    if (start <= end) {
-      return hhmm >= start && hhmm <= end;
-    }
-    return hhmm >= start || hhmm <= end;
+    const res = await fetch(`${origin}/bible/themes.json`, { cache: 'force-cache' });
+    if (!res.ok) return [];
+    const data = (await res.json()) as unknown;
+    return Array.isArray(data) ? (data as ThemeVerseRef[]) : [];
   } catch {
-    return true;
+    return [];
   }
 }
 
-export async function POST(req: NextRequest) {
+async function resolveVerseForThemes(
+  origin: string,
+  themeRefs: readonly ThemeVerseRef[],
+  selectedThemes: readonly string[],
+  bookCache: Map<string, Verse[]>,
+): Promise<Verse> {
+  const picked = pickThemeVerseRef(themeRefs, selectedThemes);
+  if (!picked) {
+    return getFallbackStarterVerse();
+  }
+
+  const [bookCode, chapterStr, verseStr] = picked.verseRef.split(':');
+  const chapterNumber = Number(chapterStr);
+  const verseNumber = Number(verseStr);
+  if (!bookCode || !Number.isFinite(chapterNumber) || !Number.isFinite(verseNumber)) {
+    return getFallbackStarterVerse();
+  }
+
+  let bookVerses = bookCache.get(bookCode);
+  if (!bookVerses) {
+    try {
+      const res = await fetch(`${origin}/bible/fr/${encodeURIComponent(bookCode)}.json`, {
+        cache: 'force-cache',
+      });
+      if (res.ok) {
+        const parsed = (await res.json()) as unknown;
+        if (Array.isArray(parsed)) {
+          bookVerses = parsed as Verse[];
+          bookCache.set(bookCode, bookVerses);
+        }
+      }
+    } catch {
+      // Repli vers STARTER_VERSES si le CDN ne répond pas.
+    }
+  }
+
+  const found = bookVerses?.find(
+    (v) => v.chapterNumber === chapterNumber && v.verseNumber === verseNumber,
+  );
+  return found ?? getFallbackStarterVerse();
+}
+
+async function handleDispatch(req: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret) {
     return NextResponse.json({ error: 'CRON_SECRET non configuré' }, { status: 503 });
@@ -68,28 +104,54 @@ export async function POST(req: NextRequest) {
 
   const sql = getSql();
   const rows = (await sql`
-    SELECT id, endpoint, subscription_json, verse_frequency, window_start::text, window_end::text, timezone
+    SELECT
+      id,
+      endpoint,
+      subscription_json,
+      verse_frequency,
+      window_start::text,
+      window_end::text,
+      selected_themes,
+      prayer_schedules_json,
+      timezone,
+      last_dispatched_at::text
     FROM public.push_subscriptions
-    WHERE is_active = true AND verse_frequency > 0
+    WHERE is_active = true
+      AND (verse_frequency > 0 OR jsonb_array_length(prayer_schedules_json) > 0)
   `) as StoredSubscriptionRow[];
 
-  const verse = STARTER_VERSES[Math.floor(Math.random() * STARTER_VERSES.length)];
-  const payload = JSON.stringify({
-    title: `Kédem — ${verse.bookName} ${verse.chapterNumber}, ${verse.verseNumber}`,
-    body: verse.text,
-    url: '/app',
-  });
+  const now = new Date();
+  const origin = req.nextUrl.origin;
+  const themeRefs = await loadThemeRefs(origin);
+  const bookCache = new Map<string, Verse[]>();
 
   let sent = 0;
+  let skipped = 0;
   let deactivated = 0;
 
   for (const row of rows) {
-    if (!isWithinUserWindow(row.timezone, row.window_start, row.window_end)) {
+    const action = evaluateDispatchAction(row, now);
+    if (!action) {
+      skipped++;
       continue;
     }
+
+    const verse = await resolveVerseForThemes(
+      origin,
+      themeRefs,
+      Array.isArray(row.selected_themes) ? row.selected_themes : [],
+      bookCache,
+    );
+    const payload = JSON.stringify(buildPushNotificationPayload(action, verse));
+
     try {
       await webpush.sendNotification(row.subscription_json, payload);
       sent++;
+      await sql`
+        UPDATE public.push_subscriptions
+        SET last_dispatched_at = now()
+        WHERE id = ${row.id}::uuid
+      `;
     } catch (err: unknown) {
       const statusCode = (err as { statusCode?: number }).statusCode;
       if (statusCode === 404 || statusCode === 410) {
@@ -99,5 +161,13 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ok: true, checked: rows.length, sent, deactivated });
+  return NextResponse.json({ ok: true, checked: rows.length, sent, skipped, deactivated });
+}
+
+export async function POST(req: NextRequest) {
+  return handleDispatch(req);
+}
+
+export async function GET(req: NextRequest) {
+  return handleDispatch(req);
 }

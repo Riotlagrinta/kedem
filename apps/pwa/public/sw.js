@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kedem-shell-v2';
+const CACHE_NAME = 'kedem-shell-v3';
 const SHELL_URLS = ['/', '/app', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -31,6 +31,29 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Navigations / pages HTML : Network-First pour recevoir les mises à jour Vercel automatiquement,
+  // avec repli immédiat sur le cache hors-ligne.
+  const isNavigation =
+    request.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname === '/app';
+
+  if (isNavigation) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok && response.type === 'basic') {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => undefined);
+          }
+          return response;
+        })
+        .catch(() => caches.match(request).then((cached) => cached || caches.match('/app') || caches.match('/'))),
+    );
+    return;
+  }
+
+  // Ressources statiques et livres bibliques JSON : Cache-First pour un chargement hors-ligne instantané.
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached;

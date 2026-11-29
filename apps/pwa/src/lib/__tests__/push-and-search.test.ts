@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { parseReferenceQuery } from '../db';
-import { detectPushCapability } from '../push-client';
+import { buildPrayerSchedules, detectPushCapability } from '../push-client';
+import {
+  buildPushNotificationPayload,
+  computeMinVerseIntervalMinutes,
+  evaluateDispatchAction,
+  pickThemeVerseRef,
+  type PushSubscriptionScheduleRow,
+} from '../push-scheduler';
 import { hashPassword, signSessionToken, verifyPassword, verifySessionToken } from '../server-auth';
 import {
   AuthCredentialsSchema,
@@ -96,5 +103,99 @@ describe('PWA — Recherche, Auth JWT, Détection Push iOS & Validation Zod', ()
         items: [{ itemType: 'highlight', verseRef: 'JHN:3:16', color: 'gold' }],
       }).success,
     ).toBe(true);
+  });
+
+  it('espace les versets selon verse_frequency et déclenche chaque prière une seule fois', () => {
+    // Fenêtre 06:00 -> 21:00 = 900 min, 3 versets/j => intervalle >= 295 min
+    expect(computeMinVerseIntervalMinutes('06:00:00', '21:00:00', 3)).toBe(295);
+
+    const baseRow: PushSubscriptionScheduleRow = {
+      id: 'sub-1',
+      verse_frequency: 3,
+      window_start: '06:00:00',
+      window_end: '21:00:00',
+      selected_themes: ['paix'],
+      prayer_schedules_json: [{ key: 'angelus12', time: '12:00', label: 'Angélus de midi' }],
+      timezone: 'UTC',
+      last_dispatched_at: null,
+    };
+
+    // Hors plage (04:00 UTC) -> rien
+    expect(evaluateDispatchAction(baseRow, new Date('2026-11-29T04:00:00Z'))).toBeNull();
+
+    // Premier passage dans la plage (07:00 UTC) -> verset
+    expect(evaluateDispatchAction(baseRow, new Date('2026-11-29T07:00:00Z'))).toEqual({
+      kind: 'verse',
+    });
+
+    // Passage cron 15 min après (07:15 UTC) -> ignoré (anti-spam)
+    const afterMorningVerse: PushSubscriptionScheduleRow = {
+      ...baseRow,
+      last_dispatched_at: '2026-11-29T07:00:00Z',
+    };
+    expect(evaluateDispatchAction(afterMorningVerse, new Date('2026-11-29T07:15:00Z'))).toBeNull();
+
+    // Créneau Angélus (12:05 UTC) -> prière prioritaire même si verset envoyé à 07:00
+    expect(evaluateDispatchAction(afterMorningVerse, new Date('2026-11-29T12:05:00Z'))).toEqual({
+      kind: 'prayer',
+      slot: { key: 'angelus12', time: '12:00', label: 'Angélus de midi' },
+    });
+
+    // Deuxième passage cron à 12:12 UTC -> Angélus déjà envoyé à 12:05 -> ignoré
+    const afterAngelus: PushSubscriptionScheduleRow = {
+      ...baseRow,
+      last_dispatched_at: '2026-11-29T12:05:00Z',
+    };
+    expect(evaluateDispatchAction(afterAngelus, new Date('2026-11-29T12:12:00Z'))).toBeNull();
+
+    // Intervalle écoulé (17:05 UTC = 300 min >= 295 min) -> nouveau verset
+    expect(evaluateDispatchAction(afterAngelus, new Date('2026-11-29T17:05:00Z'))).toEqual({
+      kind: 'verse',
+    });
+  });
+
+  it('filtre les versets par thèmes et construit les créneaux + messages écran verrouillé', () => {
+    const picked = pickThemeVerseRef(
+      [
+        { verseRef: 'JHN:14:27', themeId: 'paix' },
+        { verseRef: 'HEB:11:1', themeId: 'foi' },
+      ],
+      ['foi'],
+      0.1,
+    );
+    expect(picked).toEqual({ verseRef: 'HEB:11:1', themeId: 'foi' });
+
+    const payload = buildPushNotificationPayload(
+      { kind: 'prayer', slot: { key: 'angelus12', time: '12:00', label: 'Angélus de midi' } },
+      {
+        id: 'fr_crampon:PSA:23:1',
+        translationCode: 'fr_crampon',
+        bookCode: 'PSA',
+        bookName: 'Psaumes',
+        chapterNumber: 23,
+        verseNumber: 1,
+        text: 'Yahweh est mon berger.',
+      },
+    );
+    expect(payload.title).toBe('Kédem • Angélus de midi');
+    expect(payload.body).toContain('Psaumes 23, 1');
+
+    const slots = buildPrayerSchedules({
+      id: 'default',
+      installId: 'install-12345678',
+      language: 'fr',
+      fontSize: 'md',
+      verseFrequency: 3,
+      windowStart: '06:00',
+      windowEnd: '21:00',
+      selectedThemes: ['paix'],
+      customPrayerTime: '15:00',
+      customPrayerEnabled: true,
+      prayerPresets: { morning: true, angelus12: true, angelus18: false, evening: false },
+      liturgyViewMode: 'gospel_only',
+      ambiance: 'auto',
+    });
+    expect(slots).toHaveLength(3);
+    expect(slots.map((s) => s.time)).toEqual(['06:00', '12:00', '15:00']);
   });
 });

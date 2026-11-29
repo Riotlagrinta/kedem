@@ -1,10 +1,16 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Bell, Smartphone } from 'lucide-react';
+import { Bell, CheckCircle2, Smartphone } from 'lucide-react';
 import { SPIRITUAL_THEMES, type ThemeId } from '@kedem/shared';
 import type { LocalReminderPrefs } from '@/lib/db';
-import { getClientPushCapability, urlBase64ToUint8Array, type PushCapabilityReport } from '@/lib/push-client';
+import {
+  getClientPushCapability,
+  syncPushPreferencesIfSubscribed,
+  urlBase64ToUint8Array,
+  type PushCapabilityReport,
+} from '@/lib/push-client';
+import { STARTER_VERSES } from '@/lib/starter-verses';
 
 interface RemindersTabProps {
   prefs: LocalReminderPrefs;
@@ -13,10 +19,17 @@ interface RemindersTabProps {
 
 export function RemindersTab({ prefs, onSavePrefs }: RemindersTabProps) {
   const [pushInfo, setPushInfo] = useState<PushCapabilityReport | null>(null);
+  const [isSubscribed, setIsSubscribed] = useState(false);
   const [pushMessage, setPushMessage] = useState<string>('');
 
   useEffect(() => {
     setPushInfo(getClientPushCapability());
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      void navigator.serviceWorker.ready
+        .then((reg) => reg.pushManager?.getSubscription())
+        .then((sub) => setIsSubscribed(Boolean(sub)))
+        .catch(() => undefined);
+    }
   }, []);
 
   function updateFreq(delta: number) {
@@ -52,41 +65,51 @@ export function RemindersTab({ prefs, onSavePrefs }: RemindersTabProps) {
 
     try {
       const permission = await Notification.requestPermission();
+      setPushInfo(getClientPushCapability());
       if (permission !== 'granted') {
         setPushMessage('Autorisation de notification refusée.');
-        setPushInfo(getClientPushCapability());
         return;
       }
       const registration = await navigator.serviceWorker.ready;
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-      });
-      const json = subscription.toJSON();
-      const res = await fetch('/api/push/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          installId: prefs.installId,
-          platform: pushInfo?.isIOS ? 'web_ios' : 'web_other',
-          subscription: {
-            endpoint: json.endpoint,
-            keys: json.keys,
-          },
-          verseFrequency: prefs.verseFrequency,
-          windowStart: prefs.windowStart,
-          windowEnd: prefs.windowEnd,
-          selectedThemes: prefs.selectedThemes,
-          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Lome',
-        }),
-      });
-      setPushMessage(
-        res.ok
-          ? 'Notifications Web Push activées sur cet appareil.'
-          : 'Impossible d’enregistrer l’abonnement côté serveur.',
-      );
+      const existing = await registration.pushManager.getSubscription();
+      const subscription =
+        existing ??
+        (await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+        }));
+      const ok = await syncPushPreferencesIfSubscribed(prefs, subscription);
+      if (ok) {
+        setIsSubscribed(true);
+        setPushMessage('Notifications Web Push activées : vos versets et prières apparaîtront sur l’écran verrouillé.');
+      } else {
+        setPushMessage('Impossible d’enregistrer l’abonnement côté serveur.');
+      }
     } catch {
       setPushMessage('Erreur lors de l’activation Web Push.');
+    }
+  }
+
+  async function handleTestLocalNotification() {
+    try {
+      if (Notification.permission !== 'granted') {
+        setPushMessage('Activez d’abord les rappels Web Push.');
+        return;
+      }
+      const registration = await navigator.serviceWorker.ready;
+      const sample = STARTER_VERSES[0];
+      await registration.showNotification(
+        `Kédem • ${sample.bookName} ${sample.chapterNumber}, ${sample.verseNumber}`,
+        {
+          body: sample.text,
+          icon: '/icon.svg',
+          badge: '/icon.svg',
+          data: { url: '/app' },
+        },
+      );
+      setPushMessage('Notification de test envoyée sur cet appareil.');
+    } catch {
+      setPushMessage('Impossible d’afficher la notification de test.');
     }
   }
 
@@ -220,10 +243,17 @@ export function RemindersTab({ prefs, onSavePrefs }: RemindersTabProps) {
         )}
 
         {(pushInfo?.status === 'supported' || pushInfo?.status === 'unsupported_browser') && (
-          <button type="button" className="kedem-btn primary" onClick={handleEnablePush}>
-            <Bell size={16} />
-            Activer les rappels Web Push
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button type="button" className="kedem-btn primary" onClick={handleEnablePush}>
+              {isSubscribed ? <CheckCircle2 size={16} /> : <Bell size={16} />}
+              {isSubscribed ? 'Notifications Web Push actives' : 'Activer les rappels Web Push'}
+            </button>
+            {isSubscribed && (
+              <button type="button" className="kedem-btn" onClick={handleTestLocalNotification}>
+                Tester maintenant
+              </button>
+            )}
+          </div>
         )}
 
         {pushInfo?.status === 'permission_denied' && (

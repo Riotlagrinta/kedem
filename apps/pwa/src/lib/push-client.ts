@@ -1,3 +1,6 @@
+import type { LocalReminderPrefs } from './db';
+import type { PrayerScheduleSlot } from './push-scheduler';
+
 export type PushSupportStatus =
   | 'supported'
   | 'needs_install_ios'
@@ -109,4 +112,55 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuf
     outputArray[i] = rawData.charCodeAt(i);
   }
   return outputArray;
+}
+
+/** Construit les créneaux de prière actifs à partir des préférences locales. */
+export function buildPrayerSchedules(prefs: LocalReminderPrefs): PrayerScheduleSlot[] {
+  const slots: PrayerScheduleSlot[] = [];
+  if (prefs.prayerPresets.morning) slots.push({ key: 'morning', time: '06:00', label: 'Prière du matin' });
+  if (prefs.prayerPresets.angelus12) slots.push({ key: 'angelus12', time: '12:00', label: 'Angélus de midi' });
+  if (prefs.prayerPresets.angelus18) slots.push({ key: 'angelus18', time: '18:00', label: 'Angélus du soir' });
+  if (prefs.prayerPresets.evening) slots.push({ key: 'evening', time: '21:00', label: 'Prière du soir' });
+  if (prefs.customPrayerEnabled && /^\d{2}:\d{2}$/.test(prefs.customPrayerTime)) {
+    slots.push({ key: 'custom', time: prefs.customPrayerTime, label: 'Rappel de prière' });
+  }
+  return slots;
+}
+
+/** Synchronise un abonnement Push déjà actif lorsque l'utilisateur modifie ses réglages. */
+export async function syncPushPreferencesIfSubscribed(
+  prefs: LocalReminderPrefs,
+  subscriptionOverride?: PushSubscription,
+): Promise<boolean> {
+  if (typeof window === 'undefined' || !('Notification' in window) || !('serviceWorker' in navigator)) {
+    return false;
+  }
+  if (Notification.permission !== 'granted') return false;
+
+  const registration = await navigator.serviceWorker.ready;
+  const subscription = subscriptionOverride ?? (await registration.pushManager.getSubscription());
+  if (!subscription) return false;
+
+  const json = subscription.toJSON();
+  if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return false;
+
+  const res = await fetch('/api/push/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      installId: prefs.installId,
+      platform: isIOSUserAgent(navigator.userAgent) ? 'web_ios' : 'web_other',
+      subscription: {
+        endpoint: json.endpoint,
+        keys: json.keys,
+      },
+      verseFrequency: prefs.verseFrequency,
+      windowStart: prefs.windowStart,
+      windowEnd: prefs.windowEnd,
+      selectedThemes: prefs.selectedThemes,
+      prayerSchedules: buildPrayerSchedules(prefs),
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Lome',
+    }),
+  });
+  return res.ok;
 }
