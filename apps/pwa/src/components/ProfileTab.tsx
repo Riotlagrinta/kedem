@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Cloud, LogOut, Trash2 } from 'lucide-react';
-import type { AmbianceMode } from '@kedem/shared';
+import { Cloud, LogOut, Sparkles, Trash2 } from 'lucide-react';
+import { getTraditionLabelFr, type AmbianceMode } from '@kedem/shared';
 import {
   getAllUserItems,
   mergeCloudUserItems,
@@ -22,9 +22,10 @@ import {
 interface ProfileTabProps {
   prefs: LocalReminderPrefs;
   onSavePrefs: (next: LocalReminderPrefs) => Promise<void>;
+  onOpenOnboarding: () => void;
 }
 
-export function ProfileTab({ prefs, onSavePrefs }: ProfileTabProps) {
+export function ProfileTab({ prefs, onSavePrefs, onOpenOnboarding }: ProfileTabProps) {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [cloudReady, setCloudReady] = useState<boolean>(true);
   const [displayName, setDisplayName] = useState('');
@@ -238,6 +239,19 @@ export function ProfileTab({ prefs, onSavePrefs }: ProfileTabProps) {
         {authFeedback && (
           <p style={{ margin: '8px 0 0', fontSize: '0.82rem', color: 'var(--liturgical)' }}>{authFeedback}</p>
         )}
+      </div>
+
+      <div className="kedem-card">
+        <strong style={{ display: 'block', marginBottom: 6 }}>Mon parcours spirituel</strong>
+        <p style={{ margin: '0 0 10px', fontSize: '0.84rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
+          {prefs.userName ? `Prénom : ${prefs.userName} • ` : ''}
+          Tradition : {getTraditionLabelFr(prefs.christianTradition) ?? 'Catholique'} •{' '}
+          {prefs.selectedThemes.length} thème(s) actif(s)
+        </p>
+        <button type="button" className="kedem-btn" onClick={onOpenOnboarding}>
+          <Sparkles size={15} />
+          Refaire mon questionnaire spirituel
+        </button>
       </div>
 
       <div className="kedem-card">

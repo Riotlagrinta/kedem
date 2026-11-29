@@ -54,3 +54,27 @@ export {
   SPIRITUAL_THEMES,
   getEmotionalStateById,
 } from './themes.js';
+
+export type {
+  AgeRangeId,
+  AgeRangeOption,
+  ChristianTraditionId,
+  FaithVisionId,
+  GoalOption,
+  GodRelationId,
+  MultiChoiceOption,
+  SpiritualGoalId,
+  TraditionOption,
+} from './onboarding.js';
+
+export {
+  AGE_RANGE_OPTIONS,
+  CHRISTIAN_TRADITIONS,
+  FAITH_VISIONS,
+  GOD_RELATIONS,
+  OPENING_PRAYER_FR,
+  SPIRITUAL_GOALS,
+  computeRecommendedThemes,
+  getTraditionLabelFr,
+  isLiturgyPrimaryForTradition,
+} from './onboarding.js';

@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { BookOpen, Heart, Image as ImageIcon, Share2 } from 'lucide-react';
 import {
   getEmotionalStateById,
+  getTraditionLabelFr,
+  isLiturgyPrimaryForTradition,
+  type ChristianTraditionId,
   type EmotionalStateId,
   type LiturgicalColor,
   type LiturgicalDay,
@@ -24,6 +27,8 @@ interface TodayTabProps {
   viewMode: 'gospel_only' | 'full_missal';
   emotionalState?: EmotionalStateId;
   selectedThemes: readonly ThemeId[];
+  userName?: string;
+  christianTradition?: ChristianTraditionId;
   onChangeViewMode: (mode: 'gospel_only' | 'full_missal') => void;
   onOpenCheckIn: () => void;
 }
@@ -48,6 +53,8 @@ export function TodayTab({
   viewMode,
   emotionalState,
   selectedThemes,
+  userName,
+  christianTradition,
   onChangeViewMode,
   onOpenCheckIn,
 }: TodayTabProps) {
@@ -82,6 +89,11 @@ export function TodayTab({
   }, [emotionalState, selectedThemes, language, liturgy.isoDate]);
 
   const emotionMeta = getEmotionalStateById(emotionalState);
+  const traditionLabel = getTraditionLabelFr(christianTradition);
+  const liturgyPrimary = isLiturgyPrimaryForTradition(christianTradition);
+  const greeting = userName?.trim()
+    ? `La paix soit avec toi, ${userName.trim()}`
+    : 'La paix du Christ soit avec vous';
 
   const gospel = readings.find((r) => r.reading.readingType === 'gospel');
   const gospelRef = gospel
@@ -116,88 +128,106 @@ export function TodayTab({
     }
   }
 
+  const heartCard = heartVerse ? (
+    <article key="heart-card" className="kedem-card">
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 8,
+          marginBottom: 8,
+          flexWrap: 'wrap',
+        }}
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', fontWeight: 600, color: 'var(--accent)' }}>
+          <Heart size={15} />
+          {emotionMeta
+            ? `${greeting} • ${emotionMeta.labelFr}`
+            : traditionLabel
+              ? `${greeting} • ${traditionLabel}`
+              : greeting}
+        </span>
+        <button
+          type="button"
+          className="kedem-btn"
+          style={{ minHeight: 34, padding: '0 10px', fontSize: '0.76rem' }}
+          onClick={onOpenCheckIn}
+        >
+          Mon profil
+        </button>
+      </div>
+      <p className="kedem-serif" style={{ margin: '0 0 8px', fontSize: '1.05rem', lineHeight: 1.65 }}>
+        « {heartVerse.text} »
+      </p>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
+          — {heartVerse.bookName} {heartVerse.chapterNumber}, {heartVerse.verseNumber}
+        </span>
+        <button
+          type="button"
+          className="kedem-btn"
+          style={{ minHeight: 34, padding: '0 10px', fontSize: '0.76rem' }}
+          onClick={() =>
+            setShareModalData({
+              text: heartVerse.text,
+              ref: `${heartVerse.bookName} ${heartVerse.chapterNumber}, ${heartVerse.verseNumber}`,
+            })
+          }
+        >
+          <ImageIcon size={14} />
+          Carte
+        </button>
+      </div>
+    </article>
+  ) : null;
+
+  const liturgyHeaderCard = (
+    <div key="liturgy-header" className="kedem-card">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <span className="liturgy-badge">
+          <span className="liturgy-dot" style={{ backgroundColor: COLOR_DOT[liturgy.color] }} />
+          Temps {liturgy.season} • Année {liturgy.sundayCycle} / {liturgy.weekdayCycle}
+        </span>
+        <span style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>{liturgy.isoDate}</span>
+      </div>
+
+      <h2 className="kedem-serif" style={{ margin: '12px 0 8px', fontSize: '1.25rem' }}>
+        {liturgy.celebrationTitleFr}
+      </h2>
+
+      <div className="kedem-pill-row" role="group" aria-label="Mode d’affichage du missel">
+        <button
+          type="button"
+          className={`kedem-btn ${viewMode === 'gospel_only' ? 'active' : ''}`}
+          onClick={() => onChangeViewMode('gospel_only')}
+        >
+          Évangile seul
+        </button>
+        <button
+          type="button"
+          className={`kedem-btn ${viewMode === 'full_missal' ? 'active' : ''}`}
+          onClick={() => onChangeViewMode('full_missal')}
+        >
+          Missel complet
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <section aria-label="Liturgie du jour">
-      {heartVerse && (
-        <article className="kedem-card">
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 8,
-              marginBottom: 8,
-              flexWrap: 'wrap',
-            }}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', fontWeight: 600, color: 'var(--accent)' }}>
-              <Heart size={15} />
-              {emotionMeta ? `Pour votre cœur • ${emotionMeta.labelFr}` : 'Parole pour votre cœur'}
-            </span>
-            <button
-              type="button"
-              className="kedem-btn"
-              style={{ minHeight: 34, padding: '0 10px', fontSize: '0.76rem' }}
-              onClick={onOpenCheckIn}
-            >
-              Adapter mon état
-            </button>
-          </div>
-          <p className="kedem-serif" style={{ margin: '0 0 8px', fontSize: '1.05rem', lineHeight: 1.65 }}>
-            « {heartVerse.text} »
-          </p>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
-              — {heartVerse.bookName} {heartVerse.chapterNumber}, {heartVerse.verseNumber}
-            </span>
-            <button
-              type="button"
-              className="kedem-btn"
-              style={{ minHeight: 34, padding: '0 10px', fontSize: '0.76rem' }}
-              onClick={() =>
-                setShareModalData({
-                  text: heartVerse.text,
-                  ref: `${heartVerse.bookName} ${heartVerse.chapterNumber}, ${heartVerse.verseNumber}`,
-                })
-              }
-            >
-              <ImageIcon size={14} />
-              Carte
-            </button>
-          </div>
-        </article>
+      {liturgyPrimary ? (
+        <>
+          {liturgyHeaderCard}
+          {heartCard}
+        </>
+      ) : (
+        <>
+          {heartCard}
+          {liturgyHeaderCard}
+        </>
       )}
-
-      <div className="kedem-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span className="liturgy-badge">
-            <span className="liturgy-dot" style={{ backgroundColor: COLOR_DOT[liturgy.color] }} />
-            Temps {liturgy.season} • Année {liturgy.sundayCycle} / {liturgy.weekdayCycle}
-          </span>
-          <span style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>{liturgy.isoDate}</span>
-        </div>
-
-        <h2 className="kedem-serif" style={{ margin: '12px 0 8px', fontSize: '1.25rem' }}>
-          {liturgy.celebrationTitleFr}
-        </h2>
-
-        <div className="kedem-pill-row" role="group" aria-label="Mode d’affichage du missel">
-          <button
-            type="button"
-            className={`kedem-btn ${viewMode === 'gospel_only' ? 'active' : ''}`}
-            onClick={() => onChangeViewMode('gospel_only')}
-          >
-            Évangile seul
-          </button>
-          <button
-            type="button"
-            className={`kedem-btn ${viewMode === 'full_missal' ? 'active' : ''}`}
-            onClick={() => onChangeViewMode('full_missal')}
-          >
-            Missel complet
-          </button>
-        </div>
-      </div>
 
       {visibleReadings.length === 0 ? (
         <article className="kedem-card">

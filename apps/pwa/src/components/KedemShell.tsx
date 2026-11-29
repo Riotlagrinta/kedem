@@ -79,6 +79,8 @@ export function KedemShell() {
             viewMode={prefs.liturgyViewMode}
             emotionalState={prefs.emotionalState}
             selectedThemes={prefs.selectedThemes}
+            userName={prefs.userName}
+            christianTradition={prefs.christianTradition}
             onChangeViewMode={(liturgyViewMode) => void handleSavePrefs({ ...prefs, liturgyViewMode })}
             onOpenCheckIn={() => setCheckInOpen(true)}
           />
@@ -91,21 +93,34 @@ export function KedemShell() {
           />
         )}
         {activeTab === 'reminders' && <RemindersTab prefs={prefs} onSavePrefs={handleSavePrefs} />}
-        {activeTab === 'profile' && <ProfileTab prefs={prefs} onSavePrefs={handleSavePrefs} />}
+        {activeTab === 'profile' && (
+          <ProfileTab
+            prefs={prefs}
+            onSavePrefs={handleSavePrefs}
+            onOpenOnboarding={() => setCheckInOpen(true)}
+          />
+        )}
       </main>
 
       {((prefsLoaded && !prefs.onboardingCompleted) || checkInOpen) && (
         <EmotionalOnboardingModal
-          initialEmotion={prefs.emotionalState}
-          initialFrequency={prefs.verseFrequency}
+          prefs={prefs}
           onComplete={(res) => {
             setCheckInOpen(false);
             void handleSavePrefs({
               ...prefs,
               onboardingCompleted: true,
-              emotionalState: res.emotionalState,
+              userName: res.userName || undefined,
+              ageRange: res.ageRange,
+              spiritualGoals: res.spiritualGoals,
+              godRelations: res.godRelations,
+              christianTradition: res.christianTradition,
+              faithVisions: res.faithVisions,
               selectedThemes: res.selectedThemes,
               verseFrequency: res.verseFrequency,
+              windowStart: res.windowStart,
+              windowEnd: res.windowEnd,
+              fontSize: res.recommendedFontSize ?? prefs.fontSize,
             });
           }}
           onSkip={() => {

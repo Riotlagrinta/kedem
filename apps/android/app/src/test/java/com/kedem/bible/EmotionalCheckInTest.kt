@@ -1,8 +1,14 @@
 package com.kedem.bible
 
+import com.kedem.bible.domain.ChristianTradition
 import com.kedem.bible.domain.EmotionalCheckIn
 import com.kedem.bible.domain.EmotionalState
+import com.kedem.bible.domain.FaithVision
+import com.kedem.bible.domain.GodRelation
+import com.kedem.bible.domain.SpiritualGoal
+import com.kedem.bible.domain.SpiritualThemeOption
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,12 +25,22 @@ class EmotionalCheckInTest {
     }
 
     @Test
-    fun `tous les états émotionnels ont des thèmes recommandés et une référence valide`() {
-        EmotionalState.entries.forEach { state ->
-            assertNotNull(EmotionalState.fromId(state.id))
-            assertTrue(state.recommendedThemes.isNotEmpty())
-            val picked = EmotionalCheckIn.pickVerseRefForDate(state, "2026-11-30")
-            assertTrue(picked.chapter > 0 && picked.verse > 0)
-        }
+    fun `les 12 objectifs et recommandations thématiques sont complets`() {
+        assertEquals(12, SpiritualGoal.entries.size)
+        assertEquals(12, SpiritualThemeOption.entries.size)
+        assertTrue(ChristianTradition.CATHOLIQUE.liturgyPrimary)
+        assertFalse(ChristianTradition.BAPTISTE.liturgyPrimary)
+
+        val recommended = EmotionalCheckIn.computeRecommendedThemes(
+            goals = setOf(SpiritualGoal.OVERCOME_TRIAL, SpiritualGoal.FIND_PEACE),
+            godRelations = setOf(GodRelation.IN_STORM),
+            faithVisions = setOf(FaithVision.INNER_PEACE),
+        )
+        assertTrue(recommended.contains("force"))
+        assertTrue(recommended.contains("paix"))
+
+        val ref = EmotionalCheckIn.pickVerseRefForThemes(recommended.toSet(), "2026-11-29")
+        assertNotNull(ref.bookCode)
+        assertTrue(ref.chapter > 0 && ref.verse > 0)
     }
 }

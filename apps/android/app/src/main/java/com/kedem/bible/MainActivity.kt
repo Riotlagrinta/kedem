@@ -91,12 +91,13 @@ import com.kedem.bible.data.UserVerseState
 import com.kedem.bible.domain.CatholicCanon
 import com.kedem.bible.domain.EmotionalCheckIn
 import com.kedem.bible.domain.EmotionalPrefsStore
-import com.kedem.bible.domain.EmotionalState
 import com.kedem.bible.domain.LiturgicalDay
+import com.kedem.bible.domain.SpiritualProfile
 import com.kedem.bible.domain.LiturgicalEngine
 import com.kedem.bible.domain.Testament
 import com.kedem.bible.notifications.PrayerSlot
 import com.kedem.bible.notifications.ReminderScheduler
+import com.kedem.bible.ui.SpiritualOnboardingWizard
 import com.kedem.bible.ui.theme.AmbianceMode
 import com.kedem.bible.ui.theme.KedemTheme
 import com.kedem.bible.update.AppUpdater
@@ -149,14 +150,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _lectionary = MutableStateFlow<List<LectionaryBlock>>(emptyList())
     val lectionary: StateFlow<List<LectionaryBlock>> = _lectionary
 
-    private val _emotionalState = MutableStateFlow(emotionalPrefs.getSelectedEmotion())
-    val emotionalState: StateFlow<EmotionalState?> = _emotionalState
-
-    private val _onboardingCompleted = MutableStateFlow(emotionalPrefs.isOnboardingCompleted())
-    val onboardingCompleted: StateFlow<Boolean> = _onboardingCompleted
-
-    private val _preferredFrequency = MutableStateFlow(emotionalPrefs.getVerseFrequency())
-    val preferredFrequency: StateFlow<Int> = _preferredFrequency
+    private val _spiritualProfile = MutableStateFlow(emotionalPrefs.loadProfile())
+    val spiritualProfile: StateFlow<SpiritualProfile> = _spiritualProfile
 
     private val _heartVerse = MutableStateFlow<BibleVerseRow?>(null)
     val heartVerse: StateFlow<BibleVerseRow?> = _heartVerse
@@ -189,24 +184,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadHeartVerse() {
         val day = _liturgicalDay.value
-        val emotion = _emotionalState.value
+        val themes = _spiritualProfile.value.selectedThemes
         viewModelScope.launch(Dispatchers.IO) {
-            val ref = EmotionalCheckIn.pickVerseRefForDate(emotion, day.date.toString())
+            val ref = EmotionalCheckIn.pickVerseRefForThemes(themes, day.date.toString())
             _heartVerse.value = dbHelper.getVerseByRef(ref.bookCode, ref.chapter, ref.verse)
         }
     }
 
-    fun saveEmotionalCheckIn(state: EmotionalState, frequency: Int) {
-        emotionalPrefs.saveSelection(state, frequency)
-        _emotionalState.value = state
-        _preferredFrequency.value = frequency
-        _onboardingCompleted.value = true
+    fun saveSpiritualProfile(profile: SpiritualProfile) {
+        emotionalPrefs.saveProfile(profile)
+        _spiritualProfile.value = profile
         loadHeartVerse()
     }
 
-    fun skipEmotionalCheckIn() {
+    fun skipSpiritualOnboarding() {
         emotionalPrefs.markSkipped()
-        _onboardingCompleted.value = true
+        _spiritualProfile.value = _spiritualProfile.value.copy(onboardingCompleted = true)
     }
 
     fun loadBook(bookCode: String) {
@@ -305,9 +298,7 @@ fun KedemAppScreen(
     val userStates by viewModel.userStates.collectAsStateWithLifecycle()
     val ambiance by viewModel.ambiance.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
-    val onboardingCompleted by viewModel.onboardingCompleted.collectAsStateWithLifecycle()
-    val emotionalState by viewModel.emotionalState.collectAsStateWithLifecycle()
-    val preferredFrequency by viewModel.preferredFrequency.collectAsStateWithLifecycle()
+    val spiritualProfile by viewModel.spiritualProfile.collectAsStateWithLifecycle()
     val heartVerse by viewModel.heartVerse.collectAsStateWithLifecycle()
     var checkInOpen by remember { mutableStateOf(false) }
 
@@ -364,7 +355,7 @@ fun KedemAppScreen(
                 0 -> TodayAndroidTab(
                     liturgy = liturgy,
                     lectionary = lectionary,
-                    emotionalState = emotionalState,
+                    profile = spiritualProfile,
                     heartVerse = heartVerse,
                     onOpenCheckIn = { checkInOpen = true },
                     onShareText = onShareText,
@@ -384,6 +375,8 @@ fun KedemAppScreen(
                 else -> ProfileAndroidTab(
                     ambiance = ambiance,
                     onChangeAmbiance = { viewModel.setAmbiance(it) },
+                    profile = spiritualProfile,
+                    onOpenOnboarding = { checkInOpen = true },
                     updateState = updateState,
                     onCheckUpdate = { viewModel.checkForUpdate(silent = false) },
                     onInstallUpdate = { viewModel.startUpdateInstall(it) },
@@ -392,99 +385,26 @@ fun KedemAppScreen(
         }
     }
 
-    if (!onboardingCompleted || checkInOpen) {
-        EmotionalCheckInDialog(
-            initialState = emotionalState,
-            initialFrequency = preferredFrequency,
-            onConfirm = { selectedState, freq ->
+    if (!spiritualProfile.onboardingCompleted || checkInOpen) {
+        SpiritualOnboardingWizard(
+            initialProfile = spiritualProfile,
+            onComplete = { updated ->
                 checkInOpen = false
-                viewModel.saveEmotionalCheckIn(selectedState, freq)
+                viewModel.saveSpiritualProfile(updated)
             },
-            onDismiss = {
+            onSkip = {
                 checkInOpen = false
-                viewModel.skipEmotionalCheckIn()
+                viewModel.skipSpiritualOnboarding()
             },
         )
     }
 }
 
 @Composable
-private fun EmotionalCheckInDialog(
-    initialState: EmotionalState?,
-    initialFrequency: Int,
-    onConfirm: (EmotionalState, Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var selected by remember { mutableStateOf(initialState ?: EmotionalState.ANXIEUX) }
-    var frequency by remember { mutableIntStateOf(if (initialFrequency > 0) initialFrequency else 3) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(Icons.Filled.Favorite, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("Comment va votre cœur ?")
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    "Kédem adapte vos versets du jour à votre état du moment. Ce choix reste privé sur votre appareil.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                EmotionalState.entries.forEach { state ->
-                    val isSelected = selected == state
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = {
-                            selected = state
-                            if (initialState == null) frequency = state.defaultFrequency
-                        },
-                        label = {
-                            Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                                Text(state.labelFr, style = MaterialTheme.typography.labelLarge)
-                                Text(state.subtitleFr, style = MaterialTheme.typography.bodySmall)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Text("Rythme quotidien :", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(1 to "1/j Doux", 3 to "3/j Équilibré", 5 to "5/j Soutenu").forEach { (value, label) ->
-                        FilterChip(
-                            selected = frequency == value,
-                            onClick = { frequency = value },
-                            label = { Text(label) },
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(selected, frequency) }) {
-                Text("Personnaliser")
-            }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onDismiss) {
-                Text("Passer")
-            }
-        },
-    )
-}
-
-@Composable
 private fun TodayAndroidTab(
     liturgy: LiturgicalDay,
     lectionary: List<LectionaryBlock>,
-    emotionalState: EmotionalState?,
+    profile: SpiritualProfile,
     heartVerse: BibleVerseRow?,
     onOpenCheckIn: () -> Unit,
     onShareText: (String) -> Unit,
@@ -493,11 +413,26 @@ private fun TodayAndroidTab(
     val visibleBlocks = if (fullMissal) lectionary else lectionary.filter { it.readingType == "gospel" }
     val fallbackGospel =
         "« Je vous laisse la paix, je vous donne ma paix ; je ne vous la donne pas comme le monde la donne. »"
+    val greeting = if (profile.userName.isNotBlank()) {
+        "La paix soit avec toi, ${profile.userName.trim()}"
+    } else {
+        "La paix du Christ soit avec vous"
+    }
+    val liturgyFirst = profile.tradition.liturgyPrimary
 
     LazyColumn(
         contentPadding = PaddingValues(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (liturgyFirst) {
+            item {
+                LiturgyHeaderAndroidCard(
+                    liturgy = liturgy,
+                    fullMissal = fullMissal,
+                    onToggleMissal = { fullMissal = it },
+                )
+            }
+        }
         if (heartVerse != null) {
             item {
                 val refLabel = "${heartVerse.bookName} ${heartVerse.chapter}, ${heartVerse.verse}"
@@ -515,14 +450,13 @@ private fun TodayAndroidTab(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = emotionalState?.let { "Pour votre cœur • ${it.labelFr}" }
-                                    ?: "Parole pour votre cœur",
+                                text = "$greeting • ${profile.tradition.labelFr}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.weight(1f),
                             )
                             OutlinedButton(onClick = onOpenCheckIn) {
-                                Text("Mon état")
+                                Text("Mon profil")
                             }
                         }
                         Text(
@@ -551,34 +485,13 @@ private fun TodayAndroidTab(
                 }
             }
         }
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = "Temps ${liturgy.season.labelFr} • Couleur ${liturgy.color.labelFr} • Année ${liturgy.sundayCycle}/${liturgy.weekdayCycle}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
-                    Text(text = liturgy.titleFr, style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = !fullMissal,
-                            onClick = { fullMissal = false },
-                            label = { Text("Évangile seul") },
-                        )
-                        FilterChip(
-                            selected = fullMissal,
-                            onClick = { fullMissal = true },
-                            label = { Text("Missel complet") },
-                        )
-                    }
-                }
+        if (!liturgyFirst) {
+            item {
+                LiturgyHeaderAndroidCard(
+                    liturgy = liturgy,
+                    fullMissal = fullMissal,
+                    onToggleMissal = { fullMissal = it },
+                )
             }
         }
 
@@ -1203,14 +1116,74 @@ private fun UpdateBanner(
 }
 
 @Composable
+private fun LiturgyHeaderAndroidCard(
+    liturgy: LiturgicalDay,
+    fullMissal: Boolean,
+    onToggleMissal: (Boolean) -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Temps ${liturgy.season.labelFr} • Couleur ${liturgy.color.labelFr} • Année ${liturgy.sundayCycle}/${liturgy.weekdayCycle}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+            Text(text = liturgy.titleFr, style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !fullMissal,
+                    onClick = { onToggleMissal(false) },
+                    label = { Text("Évangile seul") },
+                )
+                FilterChip(
+                    selected = fullMissal,
+                    onClick = { onToggleMissal(true) },
+                    label = { Text("Missel complet") },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ProfileAndroidTab(
     ambiance: AmbianceMode,
     onChangeAmbiance: (AmbianceMode) -> Unit,
+    profile: SpiritualProfile,
+    onOpenOnboarding: () -> Unit,
     updateState: UpdateUiState,
     onCheckUpdate: () -> Unit,
     onInstallUpdate: (RemoteAppVersion) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Mon parcours spirituel", style = MaterialTheme.typography.titleMedium)
+                val namePart = if (profile.userName.isNotBlank()) "Prénom : ${profile.userName} • " else ""
+                Text(
+                    "${namePart}Tradition : ${profile.tradition.labelFr} • ${profile.selectedThemes.size} thème(s)",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedButton(onClick = onOpenOnboarding) {
+                    Text("Refaire le questionnaire spirituel")
+                }
+            }
+        }
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

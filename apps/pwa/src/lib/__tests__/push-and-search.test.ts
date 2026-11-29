@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { EMOTIONAL_STATES, getEmotionalStateById } from '@kedem/shared';
+import {
+  CHRISTIAN_TRADITIONS,
+  EMOTIONAL_STATES,
+  SPIRITUAL_GOALS,
+  computeRecommendedThemes,
+  getEmotionalStateById,
+  isLiturgyPrimaryForTradition,
+} from '@kedem/shared';
 import { parseReferenceQuery } from '../db';
 import { buildPrayerSchedules, detectPushCapability } from '../push-client';
 import {
@@ -204,5 +211,16 @@ describe('PWA — Recherche, Auth JWT, Détection Push iOS & Validation Zod', ()
     expect(EMOTIONAL_STATES.length).toBe(6);
     expect(getEmotionalStateById('anxieux')?.recommendedThemes).toEqual(['paix', 'esperance', 'priere']);
     expect(getEmotionalStateById('eprouve')?.recommendedThemes).toContain('force');
+    expect(SPIRITUAL_GOALS).toHaveLength(12);
+    expect(CHRISTIAN_TRADITIONS.length).toBeGreaterThanOrEqual(4);
+    expect(isLiturgyPrimaryForTradition('catholique')).toBe(true);
+    expect(isLiturgyPrimaryForTradition('baptiste')).toBe(false);
+    expect(
+      computeRecommendedThemes({
+        goals: ['overcome_trial', 'find_peace'],
+        godRelations: ['in_storm'],
+        faithVisions: ['inner_peace'],
+      }),
+    ).toContain('force');
   });
 });

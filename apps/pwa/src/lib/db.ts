@@ -1,10 +1,15 @@
 import {
   CATHOLIC_CANON,
   getEmotionalStateById,
+  type AgeRangeId,
   type BookCode,
+  type ChristianTraditionId,
   type EmotionalStateId,
+  type FaithVisionId,
+  type GodRelationId,
   type LectionaryReading,
   type LiturgicalSeason,
+  type SpiritualGoalId,
   type ThemeId,
   type ThemedVerseEntry,
   type Verse,
@@ -45,6 +50,12 @@ export interface LocalReminderPrefs {
   ambiance: 'auto' | 'soleil' | 'etoiles';
   onboardingCompleted: boolean;
   emotionalState?: EmotionalStateId;
+  userName?: string;
+  ageRange?: AgeRangeId;
+  spiritualGoals?: SpiritualGoalId[];
+  godRelations?: GodRelationId[];
+  christianTradition?: ChristianTraditionId;
+  faithVisions?: FaithVisionId[];
 }
 
 interface KedemDBSchema extends DBSchema {
@@ -439,9 +450,9 @@ export async function loadPersonalizedVerseForDay(
 ): Promise<Verse> {
   const emotionMeta = getEmotionalStateById(emotionalState);
   const targetThemes =
-    emotionMeta && emotionMeta.recommendedThemes.length > 0
-      ? emotionMeta.recommendedThemes
-      : selectedThemes;
+    selectedThemes.length > 0
+      ? selectedThemes
+      : emotionMeta?.recommendedThemes ?? [];
 
   const seedStr = `${isoDate}:${emotionalState ?? targetThemes.join(',')}`;
   let hash = 0;
