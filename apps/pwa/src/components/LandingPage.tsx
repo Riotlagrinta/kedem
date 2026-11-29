@@ -267,7 +267,7 @@ export function LandingPage() {
                     <Download size={16} />
                   </span>
                   <div>
-                    <strong>Téléchargez le fichier</strong> <code>kedem-android.apk</code> (~27 Mo) via le bouton ci-dessous.
+                    <strong>Téléchargez le fichier</strong> <code>kedem-android.apk</code> (~12 Mo) via le bouton ci-dessous.
                   </div>
                 </li>
                 <li>
@@ -296,7 +296,7 @@ export function LandingPage() {
                   style={{ width: '100%', textDecoration: 'none' }}
                 >
                   <Download size={18} />
-                  Télécharger kedem-android.apk (v0.1.0)
+                  Télécharger kedem-android.apk (v0.2.0)
                 </a>
               </div>
             </article>

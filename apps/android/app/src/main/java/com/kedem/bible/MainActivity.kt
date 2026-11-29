@@ -81,6 +81,9 @@ import com.kedem.bible.notifications.PrayerSlot
 import com.kedem.bible.notifications.ReminderScheduler
 import com.kedem.bible.ui.theme.AmbianceMode
 import com.kedem.bible.ui.theme.KedemTheme
+import com.kedem.bible.update.AppUpdater
+import com.kedem.bible.update.RemoteAppVersion
+import com.kedem.bible.update.UpdateUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -139,6 +142,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _ambiance = MutableStateFlow(AmbianceMode.AUTO)
     val ambiance: StateFlow<AmbianceMode> = _ambiance
 
+    private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
+    val updateState: StateFlow<UpdateUiState> = _updateState
+
     init {
         val day = _liturgicalDay.value
         viewModelScope.launch(Dispatchers.IO) {
@@ -146,6 +152,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _userStates.value = userDb.getAllStates()
         }
         loadBook("JHN")
+        checkForUpdate(silent = true)
     }
 
     fun loadBook(bookCode: String) {
@@ -189,6 +196,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAmbiance(mode: AmbianceMode) {
         _ambiance.value = mode
     }
+
+    fun checkForUpdate(silent: Boolean = false) {
+        viewModelScope.launch {
+            if (!silent) {
+                _updateState.value = UpdateUiState.Checking
+            }
+            val remote = AppUpdater.fetchRemoteVersion()
+            _updateState.value = when {
+                AppUpdater.isUpdateAvailable(BuildConfig.VERSION_CODE, remote) && remote != null ->
+                    UpdateUiState.Available(remote)
+                !silent -> UpdateUiState.UpToDate
+                else -> UpdateUiState.Idle
+            }
+        }
+    }
+
+    fun startUpdateInstall(remote: RemoteAppVersion) {
+        val appContext = getApplication<Application>()
+        if (!AppUpdater.canInstallPackages(appContext)) {
+            _updateState.value = UpdateUiState.NeedsPermission(remote)
+            AppUpdater.openInstallPermissionSettings(appContext)
+            return
+        }
+        viewModelScope.launch {
+            _updateState.value = UpdateUiState.Downloading(0)
+            val result = AppUpdater.downloadAndLaunchInstaller(appContext, remote) { percent ->
+                _updateState.value = UpdateUiState.Downloading(percent)
+            }
+            _updateState.value = result.fold(
+                onSuccess = { UpdateUiState.Available(remote) },
+                onFailure = { err ->
+                    UpdateUiState.Error(err.message ?: "Échec du téléchargement de la mise à jour.")
+                },
+            )
+        }
+    }
+
+    fun dismissUpdateBanner() {
+        _updateState.value = UpdateUiState.Idle
+    }
 }
 
 @Composable
@@ -203,6 +250,7 @@ fun KedemAppScreen(
     val selectedBook by viewModel.selectedBookCode.collectAsStateWithLifecycle()
     val userStates by viewModel.userStates.collectAsStateWithLifecycle()
     val ambiance by viewModel.ambiance.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
 
     Scaffold(
         bottomBar = {
@@ -247,6 +295,12 @@ fun KedemAppScreen(
                 color = MaterialTheme.colorScheme.primary,
             )
 
+            UpdateBanner(
+                state = updateState,
+                onInstall = { viewModel.startUpdateInstall(it) },
+                onDismiss = { viewModel.dismissUpdateBanner() },
+            )
+
             when (selectedTab) {
                 0 -> TodayAndroidTab(liturgy = liturgy, lectionary = lectionary, onShareText = onShareText)
                 1 -> BibleAndroidTab(
@@ -264,6 +318,9 @@ fun KedemAppScreen(
                 else -> ProfileAndroidTab(
                     ambiance = ambiance,
                     onChangeAmbiance = { viewModel.setAmbiance(it) },
+                    updateState = updateState,
+                    onCheckUpdate = { viewModel.checkForUpdate(silent = false) },
+                    onInstallUpdate = { viewModel.startUpdateInstall(it) },
                 )
             }
         }
@@ -642,9 +699,92 @@ private fun RemindersAndroidTab() {
 }
 
 @Composable
+private fun UpdateBanner(
+    state: UpdateUiState,
+    onInstall: (RemoteAppVersion) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    when (state) {
+        is UpdateUiState.Available -> {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "Nouvelle version Kédem v${state.remote.versionName} disponible",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    if (state.remote.notes.isNotBlank()) {
+                        Text(state.remote.notes, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onInstall(state.remote) }) { Text("Mettre à jour") }
+                        OutlinedButton(onClick = onDismiss) { Text("Plus tard") }
+                    }
+                }
+            }
+        }
+        is UpdateUiState.Downloading -> {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Text(
+                    text = "Téléchargement de la mise à jour… ${state.percent} %",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        }
+        is UpdateUiState.NeedsPermission -> {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "Autorisez Kédem à installer des mises à jour dans les paramètres Android, puis appuyez sur Réessayer.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Button(onClick = { onInstall(state.remote) }) { Text("Réessayer l’installation") }
+                }
+            }
+        }
+        is UpdateUiState.Error -> {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(state.message, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = onDismiss) { Text("OK") }
+                }
+            }
+        }
+        else -> Unit
+    }
+}
+
+@Composable
 private fun ProfileAndroidTab(
     ambiance: AmbianceMode,
     onChangeAmbiance: (AmbianceMode) -> Unit,
+    updateState: UpdateUiState,
+    onCheckUpdate: () -> Unit,
+    onInstallUpdate: (RemoteAppVersion) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(
@@ -672,6 +812,46 @@ private fun ProfileAndroidTab(
                         onClick = { onChangeAmbiance(AmbianceMode.ETOILES) },
                         label = { Text("Étoiles") },
                     )
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Mises à jour Android", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Version installée : v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                val statusLabel = when (updateState) {
+                    UpdateUiState.Checking -> "Vérification en cours…"
+                    UpdateUiState.UpToDate -> "Votre application est déjà à jour."
+                    is UpdateUiState.Available -> "Mise à jour v${updateState.remote.versionName} prête."
+                    is UpdateUiState.Downloading -> "Téléchargement… ${updateState.percent} %"
+                    is UpdateUiState.NeedsPermission -> "Autorisation d’installation requise."
+                    is UpdateUiState.Error -> updateState.message
+                    UpdateUiState.Idle -> "Vérification automatique au démarrage (lorsque le réseau est disponible)."
+                }
+                Text(statusLabel, style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onCheckUpdate) {
+                        Text("Vérifier les mises à jour")
+                    }
+                    if (updateState is UpdateUiState.Available) {
+                        Button(onClick = { onInstallUpdate(updateState.remote) }) {
+                            Text("Télécharger & Installer")
+                        }
+                    } else if (updateState is UpdateUiState.NeedsPermission) {
+                        Button(onClick = { onInstallUpdate(updateState.remote) }) {
+                            Text("Autoriser")
+                        }
+                    }
                 }
             }
         }

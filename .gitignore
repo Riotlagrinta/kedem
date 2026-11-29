@@ -17,3 +17,6 @@ __pycache__/
 
 .vercel
 .env*
+apps/android/keystore.properties
+*.jks
+*.keystore
