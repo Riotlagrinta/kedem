@@ -1,20 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { DM_Sans, Literata } from 'next/font/google';
 import './globals.css';
-
-const literata = Literata({
-  subsets: ['latin'],
-  weight: ['400', '600', '700'],
-  variable: '--font-serif',
-  display: 'swap',
-});
-
-const dmSans = DM_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-sans',
-  display: 'swap',
-});
 
 export const metadata: Metadata = {
   title: 'Kédem — Bible, Liturgie & Prière',
@@ -47,7 +32,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" data-ambiance="auto" className={`${literata.variable} ${dmSans.variable}`}>
+    <html lang="fr" data-ambiance="auto">
       <body>{children}</body>
     </html>
   );
