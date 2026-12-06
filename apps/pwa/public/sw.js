@@ -1,5 +1,5 @@
-const CACHE_NAME = 'kedem-shell-v3';
-const SHELL_URLS = ['/', '/app', '/icon.svg', '/manifest.webmanifest'];
+const CACHE_NAME = 'kedem-shell-v4';
+const SHELL_URLS = ['/', '/app', '/icon-192.png', '/apple-touch-icon.png', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -87,12 +87,18 @@ self.addEventListener('push', (event) => {
   }
 
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: '/icon.svg',
-      badge: '/icon.svg',
-      data: { url: payload.url },
-    }),
+    self.registration
+      .showNotification(payload.title, {
+        body: payload.body,
+        icon: '/icon-192.png',
+        data: { url: payload.url },
+      })
+      .catch(() =>
+        self.registration.showNotification(payload.title, {
+          body: payload.body,
+          data: { url: payload.url },
+        }),
+      ),
   );
 });
 

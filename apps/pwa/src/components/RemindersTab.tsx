@@ -102,8 +102,7 @@ export function RemindersTab({ prefs, onSavePrefs }: RemindersTabProps) {
         `Kédem • ${sample.bookName} ${sample.chapterNumber}, ${sample.verseNumber}`,
         {
           body: sample.text,
-          icon: '/icon.svg',
-          badge: '/icon.svg',
+          icon: '/icon-192.png',
           data: { url: '/app' },
         },
       );

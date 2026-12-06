@@ -122,15 +122,19 @@ async function handleDispatch(req: NextRequest) {
 
   const now = new Date();
   const origin = req.nextUrl.origin;
+  const forceDispatch = req.nextUrl.searchParams.get('force') === '1';
   const themeRefs = await loadThemeRefs(origin);
   const bookCache = new Map<string, Verse[]>();
 
   let sent = 0;
   let skipped = 0;
   let deactivated = 0;
+  let failed = 0;
 
   for (const row of rows) {
-    const action = evaluateDispatchAction(row, now);
+    const action = forceDispatch
+      ? { kind: 'verse' as const }
+      : evaluateDispatchAction(row, now);
     if (!action) {
       skipped++;
       continue;
@@ -145,7 +149,10 @@ async function handleDispatch(req: NextRequest) {
     const payload = JSON.stringify(buildPushNotificationPayload(action, verse));
 
     try {
-      await webpush.sendNotification(row.subscription_json, payload);
+      await webpush.sendNotification(row.subscription_json, payload, {
+        TTL: 86_400,
+        urgency: 'high',
+      });
       sent++;
       await sql`
         UPDATE public.push_subscriptions
@@ -153,6 +160,7 @@ async function handleDispatch(req: NextRequest) {
         WHERE id = ${row.id}::uuid
       `;
     } catch (err: unknown) {
+      failed++;
       const statusCode = (err as { statusCode?: number }).statusCode;
       if (statusCode === 404 || statusCode === 410) {
         deactivated++;
@@ -161,7 +169,15 @@ async function handleDispatch(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ok: true, checked: rows.length, sent, skipped, deactivated });
+  return NextResponse.json({
+    ok: true,
+    checked: rows.length,
+    sent,
+    skipped,
+    failed,
+    deactivated,
+    forced: forceDispatch,
+  });
 }
 
 export async function POST(req: NextRequest) {
