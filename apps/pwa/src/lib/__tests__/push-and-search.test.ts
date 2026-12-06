@@ -116,6 +116,24 @@ describe('PWA — Recherche, Auth JWT, Détection Push iOS & Validation Zod', ()
   it('espace les versets selon verse_frequency et déclenche chaque prière une seule fois', () => {
     // Fenêtre 06:00 -> 21:00 = 900 min, 3 versets/j => intervalle >= 295 min
     expect(computeMinVerseIntervalMinutes('06:00:00', '21:00:00', 3)).toBe(295);
+    // Toutes les 2h (8 versets/j sur 15h) => intervalle >= 107 min ; 12/j sur 24h => 115 min
+    expect(computeMinVerseIntervalMinutes('06:00:00', '21:00:00', 8)).toBe(107);
+    expect(computeMinVerseIntervalMinutes('00:00:00', '23:59:00', 12)).toBe(114);
+    expect(
+      PushSubscribeSchema.safeParse({
+        installId: 'install-12345678',
+        platform: 'web_ios',
+        subscription: {
+          endpoint: 'https://web.push.apple.com/QABCD1234',
+          keys: { p256dh: 'BOr9x7v1234567890', auth: 'auth123456' },
+        },
+        verseFrequency: 8,
+        windowStart: '06:00',
+        windowEnd: '21:00',
+        selectedThemes: ['paix'],
+        timezone: 'Africa/Lome',
+      }).success,
+    ).toBe(true);
 
     const baseRow: PushSubscriptionScheduleRow = {
       id: 'sub-1',

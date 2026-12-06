@@ -291,14 +291,23 @@ fun SpiritualOnboardingWizard(
 
                     8 -> {
                         Text("Vos rappels quotidiens", style = MaterialTheme.typography.titleMedium)
-                        Text("Combien de fois par jour souhaitez-vous être encouragé ?", style = MaterialTheme.typography.bodySmall)
+                        Text("Combien de fois par jour souhaitez-vous être encouragé ? (jusqu’à 12/j)", style = MaterialTheme.typography.bodySmall)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             OutlinedButton(onClick = { verseFrequency = maxOf(0, verseFrequency - 1) }) { Text("−") }
                             Text("$verseFrequency / jour", style = MaterialTheme.typography.titleMedium)
-                            OutlinedButton(onClick = { verseFrequency = minOf(6, verseFrequency + 1) }) { Text("+") }
+                            OutlinedButton(onClick = { verseFrequency = minOf(12, verseFrequency + 1) }) { Text("+") }
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(3 to "3/j", 8 to "Toutes les 2h (8/j)", 12 to "12/j").forEach { (freq, label) ->
+                                FilterChip(
+                                    selected = verseFrequency == freq,
+                                    onClick = { verseFrequency = freq },
+                                    label = { Text(label) },
+                                )
+                            }
                         }
                         OutlinedButton(
                             onClick = {

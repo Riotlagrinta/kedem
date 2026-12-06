@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS public.push_subscriptions (
   platform text NOT NULL CHECK (platform IN ('web_ios', 'web_other', 'android')),
   endpoint text NOT NULL UNIQUE,
   subscription_json jsonb NOT NULL,
-  verse_frequency integer NOT NULL DEFAULT 3 CHECK (verse_frequency BETWEEN 0 AND 6),
+  verse_frequency integer NOT NULL DEFAULT 3 CHECK (verse_frequency BETWEEN 0 AND 12),
   window_start time NOT NULL DEFAULT '06:00',
   window_end time NOT NULL DEFAULT '21:00',
   selected_themes text[] NOT NULL DEFAULT ARRAY['paix', 'foi', 'priere'],

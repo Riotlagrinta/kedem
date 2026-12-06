@@ -285,7 +285,7 @@ class EmotionalPrefsStore(context: Context) {
             .putString(KEY_TRADITION, profile.tradition.id)
             .putStringSet(KEY_VISIONS, profile.faithVisions.map { it.id }.toSet())
             .putStringSet(KEY_THEMES, profile.selectedThemes.ifEmpty { setOf("paix", "foi", "priere") })
-            .putInt(KEY_FREQUENCY, profile.verseFrequency.coerceIn(0, 6))
+            .putInt(KEY_FREQUENCY, profile.verseFrequency.coerceIn(0, 12))
             .putString(KEY_WINDOW_START, profile.windowStart)
             .putString(KEY_WINDOW_END, profile.windowEnd)
             .apply()

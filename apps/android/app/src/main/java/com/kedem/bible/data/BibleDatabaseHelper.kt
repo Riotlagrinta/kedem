@@ -29,7 +29,7 @@ class BibleDatabaseHelper(private val context: Context) :
     companion object {
         private const val DB_NAME = "kedem_bible_fr.sqlite"
         private const val ASSET_NAME = "kedem_bible_fr.sqlite"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
     }
 
     init {
@@ -38,7 +38,9 @@ class BibleDatabaseHelper(private val context: Context) :
 
     private fun ensurePrepackagedDatabase() {
         val dbFile = context.getDatabasePath(DB_NAME)
-        if (dbFile.exists() && dbFile.length() > 100_000L) return
+        val markerFile = File(dbFile.parentFile, "$DB_NAME.ver")
+        val currentMarker = if (markerFile.exists()) markerFile.readText().trim() else ""
+        if (dbFile.exists() && dbFile.length() > 100_000L && currentMarker == DB_VERSION.toString()) return
 
         dbFile.parentFile?.mkdirs()
         try {
@@ -47,6 +49,7 @@ class BibleDatabaseHelper(private val context: Context) :
                     input.copyTo(output)
                 }
             }
+            markerFile.writeText(DB_VERSION.toString())
         } catch (_: Exception) {
             // Repli sûr si l'asset n'est pas encore empaqueté
         }
@@ -113,6 +116,49 @@ class BibleDatabaseHelper(private val context: Context) :
             // Repli ci-dessous
         }
         return fallbackVerses("JHN").firstOrNull()
+    }
+
+    /** Sélectionne un verset du jour parmi la table verse_themes (600+ versets SQLite). */
+    fun getThemedVerseForDate(themeIds: Set<String>, isoDate: String): BibleVerseRow? {
+        val db = readableDatabase
+        val refs = mutableListOf<String>()
+        try {
+            if (themeIds.isNotEmpty()) {
+                val placeholders = themeIds.joinToString(",") { "?" }
+                val sql = "SELECT DISTINCT verse_ref FROM verse_themes WHERE theme_id IN ($placeholders) ORDER BY verse_ref ASC"
+                db.rawQuery(sql, themeIds.toTypedArray()).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        refs.add(cursor.getString(0))
+                    }
+                }
+            }
+            if (refs.isEmpty()) {
+                db.rawQuery("SELECT DISTINCT verse_ref FROM verse_themes ORDER BY verse_ref ASC", null).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        refs.add(cursor.getString(0))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Repli vers sélection fixe si la table est absente
+        }
+
+        if (refs.isNotEmpty()) {
+            val seed = "$isoDate:${themeIds.sorted().joinToString(",")}"
+            var hash = 0
+            for (ch in seed) {
+                hash = hash * 31 + ch.code
+            }
+            val index = ((hash % refs.size) + refs.size) % refs.size
+            val parts = refs[index].split(":")
+            val book = parts.getOrNull(0)
+            val chap = parts.getOrNull(1)?.toIntOrNull()
+            val verseNum = parts.getOrNull(2)?.toIntOrNull()
+            if (book != null && chap != null && verseNum != null) {
+                return getVerseByRef(book, chap, verseNum)
+            }
+        }
+        return null
     }
 
     fun getLectionaryForDay(cycleKey: String, season: LiturgicalSeason): List<LectionaryBlock> {

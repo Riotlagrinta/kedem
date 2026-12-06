@@ -540,11 +540,29 @@ export function EmotionalOnboardingModal({
                   type="button"
                   className="kedem-btn"
                   style={{ minHeight: 36, padding: '0 12px' }}
-                  onClick={() => setVerseFrequency((f) => Math.min(6, f + 1))}
+                  onClick={() => setVerseFrequency((f) => Math.min(12, f + 1))}
                 >
                   +
                 </button>
               </div>
+            </div>
+
+            <div className="kedem-pill-row">
+              {[
+                { freq: 3, label: '3/j (Doux)' },
+                { freq: 8, label: 'Toutes les 2h (8/j)' },
+                { freq: 12, label: '12/j' },
+              ].map((preset) => (
+                <button
+                  key={preset.freq}
+                  type="button"
+                  className={`kedem-btn ${verseFrequency === preset.freq ? 'active' : ''}`}
+                  style={{ minHeight: 34, padding: '0 10px', fontSize: '0.76rem' }}
+                  onClick={() => setVerseFrequency(preset.freq)}
+                >
+                  {preset.label}
+                </button>
+              ))}
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>

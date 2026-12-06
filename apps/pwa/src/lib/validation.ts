@@ -16,7 +16,7 @@ export const PushSubscribeSchema = z.object({
       auth: z.string().min(6),
     }),
   }),
-  verseFrequency: z.number().int().min(0).max(6),
+  verseFrequency: z.number().int().min(0).max(12),
   windowStart: z.string().regex(/^\d{2}:\d{2}$/),
   windowEnd: z.string().regex(/^\d{2}:\d{2}$/),
   selectedThemes: z.array(z.string().min(1)).max(12),

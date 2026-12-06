@@ -81,9 +81,11 @@ export function isWithinTimeWindow(minutesOfDay: number, startMin: number, endMi
 }
 
 /**
- * Calcule l'espacement minimum entre deux versets selon la fenêtre active et la fréquence (1-6/j),
+ * Calcule l'espacement minimum entre deux versets selon la fenêtre active et la fréquence (1-12/j),
  * avec une tolérance de 5 min pour absorber la gigue d'un cron externe (cron-job.org).
  */
+export const MAX_VERSE_FREQUENCY = 12;
+
 export function computeMinVerseIntervalMinutes(
   windowStart: string,
   windowEnd: string,
@@ -93,7 +95,7 @@ export function computeMinVerseIntervalMinutes(
   const endMin = parseTimeToMinutes(windowEnd) ?? 1260;
   const rawSpan = endMin >= startMin ? endMin - startMin : 1440 - startMin + endMin;
   const span = Math.max(60, rawSpan);
-  const freq = Math.max(1, Math.min(6, verseFrequency));
+  const freq = Math.max(1, Math.min(MAX_VERSE_FREQUENCY, verseFrequency));
   return Math.max(25, Math.floor(span / freq) - 5);
 }
 

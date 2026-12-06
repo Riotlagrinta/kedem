@@ -186,8 +186,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val day = _liturgicalDay.value
         val themes = _spiritualProfile.value.selectedThemes
         viewModelScope.launch(Dispatchers.IO) {
-            val ref = EmotionalCheckIn.pickVerseRefForThemes(themes, day.date.toString())
-            _heartVerse.value = dbHelper.getVerseByRef(ref.bookCode, ref.chapter, ref.verse)
+            val fromSqlite = dbHelper.getThemedVerseForDate(themes, day.date.toString())
+            if (fromSqlite != null) {
+                _heartVerse.value = fromSqlite
+            } else {
+                val ref = EmotionalCheckIn.pickVerseRefForThemes(themes, day.date.toString())
+                _heartVerse.value = dbHelper.getVerseByRef(ref.bookCode, ref.chapter, ref.verse)
+            }
         }
     }
 
