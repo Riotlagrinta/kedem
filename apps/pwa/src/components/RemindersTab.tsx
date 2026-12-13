@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Bell, CheckCircle2, Smartphone } from 'lucide-react';
 import { SPIRITUAL_THEMES, type ThemeId } from '@kedem/shared';
-import type { LocalReminderPrefs } from '@/lib/db';
+import { saveLocalNotificationItem, type LocalReminderPrefs } from '@/lib/db';
 import {
   getClientPushCapability,
   syncPushPreferencesIfSubscribed,
@@ -11,6 +11,8 @@ import {
   type PushCapabilityReport,
 } from '@/lib/push-client';
 import { STARTER_VERSES } from '@/lib/starter-verses';
+import { Received24hSection } from './Received24hSection';
+import { ShareCardModal } from './ShareCardModal';
 
 interface RemindersTabProps {
   prefs: LocalReminderPrefs;
@@ -21,6 +23,7 @@ export function RemindersTab({ prefs, onSavePrefs }: RemindersTabProps) {
   const [pushInfo, setPushInfo] = useState<PushCapabilityReport | null>(null);
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [pushMessage, setPushMessage] = useState<string>('');
+  const [shareModalData, setShareModalData] = useState<{ text: string; ref: string } | null>(null);
 
   useEffect(() => {
     setPushInfo(getClientPushCapability());
@@ -97,16 +100,27 @@ export function RemindersTab({ prefs, onSavePrefs }: RemindersTabProps) {
         return;
       }
       const registration = await navigator.serviceWorker.ready;
-      const sample = STARTER_VERSES[0];
-      await registration.showNotification(
-        `Kédem • ${sample.bookName} ${sample.chapterNumber}, ${sample.verseNumber}`,
-        {
-          body: sample.text,
-          icon: '/icon-192.png',
-          data: { url: '/app' },
-        },
-      );
-      setPushMessage('Notification de test envoyée sur cet appareil.');
+      const sample = STARTER_VERSES[Math.floor(Math.random() * STARTER_VERSES.length)] ?? STARTER_VERSES[0];
+      const title = `Kédem • ${sample.bookName} ${sample.chapterNumber}, ${sample.verseNumber}`;
+      await registration.showNotification(title, {
+        body: sample.text,
+        icon: '/icon-192.png',
+        data: { url: '/app' },
+      });
+      await saveLocalNotificationItem({
+        id: `local-${Date.now()}`,
+        kind: 'verse',
+        title,
+        body: sample.text,
+        verseRef: `${sample.bookCode} ${sample.chapterNumber}:${sample.verseNumber}`,
+        bookName: sample.bookName,
+        chapterNumber: sample.chapterNumber,
+        verseNumber: sample.verseNumber,
+        verseText: sample.text,
+        sentAt: new Date().toISOString(),
+      });
+      window.dispatchEvent(new Event('kedem-push-updated'));
+      setPushMessage('Notification de test envoyée et enregistrée (24h).');
     } catch {
       setPushMessage('Impossible d’afficher la notification de test.');
     }
@@ -114,6 +128,11 @@ export function RemindersTab({ prefs, onSavePrefs }: RemindersTabProps) {
 
   return (
     <section aria-label="Versets et rappels de prière">
+      <Received24hSection
+        installId={prefs.installId}
+        onShareStatus={(payload) => setShareModalData(payload)}
+      />
+
       <div className="kedem-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <div>
@@ -287,6 +306,14 @@ export function RemindersTab({ prefs, onSavePrefs }: RemindersTabProps) {
           <p style={{ margin: '10px 0 0', fontSize: '0.82rem', color: 'var(--ink-muted)' }}>{pushMessage}</p>
         )}
       </div>
+
+      {shareModalData && (
+        <ShareCardModal
+          verseText={shareModalData.text}
+          referenceLabel={shareModalData.ref}
+          onClose={() => setShareModalData(null)}
+        />
+      )}
     </section>
   );
 }

@@ -29,7 +29,7 @@ class BibleDatabaseHelper(private val context: Context) :
     companion object {
         private const val DB_NAME = "kedem_bible_fr.sqlite"
         private const val ASSET_NAME = "kedem_bible_fr.sqlite"
-        private const val DB_VERSION = 3
+        private const val DB_VERSION = 4
     }
 
     init {
@@ -161,9 +161,20 @@ class BibleDatabaseHelper(private val context: Context) :
         return null
     }
 
-    fun getLectionaryForDay(cycleKey: String, season: LiturgicalSeason): List<LectionaryBlock> {
+    fun getLectionaryForDay(
+        cycleKey: String,
+        season: LiturgicalSeason,
+        isoDate: String = "",
+    ): List<LectionaryBlock> {
         val db = readableDatabase
-        val fallbackKey = when (season) {
+        val fallbackPrefix = when (season) {
+            LiturgicalSeason.AVENT -> "SEASON_AVENT"
+            LiturgicalSeason.NOEL -> "SEASON_NOEL"
+            LiturgicalSeason.CAREME -> "SEASON_CAREME"
+            LiturgicalSeason.PAQUES -> "SEASON_PAQUES"
+            LiturgicalSeason.ORDINAIRE -> "SEASON_ORDINAIRE"
+        }
+        val ultimateFallbackKey = when (season) {
             LiturgicalSeason.AVENT -> "SEASON_AVENT"
             LiturgicalSeason.NOEL -> "FIXED_12_25"
             LiturgicalSeason.CAREME -> "SEASON_CAREME"
@@ -195,7 +206,28 @@ class BibleDatabaseHelper(private val context: Context) :
             }
 
             loadSpecs(cycleKey)
-            if (specs.isEmpty()) loadSpecs(fallbackKey)
+            if (specs.isEmpty()) {
+                val seasonPool = mutableListOf<String>()
+                db.rawQuery(
+                    "SELECT DISTINCT cycle_key FROM lectionary_readings WHERE cycle_key LIKE ? ORDER BY cycle_key ASC",
+                    arrayOf("$fallbackPrefix%"),
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        seasonPool.add(cursor.getString(0))
+                    }
+                }
+                val chosenKey = if (seasonPool.isNotEmpty()) {
+                    var hash = 0
+                    val seed = if (isoDate.isNotBlank()) isoDate else cycleKey
+                    for (ch in seed) {
+                        hash = (hash * 31 + ch.code) and 0x7fffffff
+                    }
+                    seasonPool[hash % seasonPool.size]
+                } else {
+                    ultimateFallbackKey
+                }
+                loadSpecs(chosenKey)
+            }
 
             specs.forEachIndexed { idx, (type, refDisplay, bounds) ->
                 val book = bookCodes[idx]

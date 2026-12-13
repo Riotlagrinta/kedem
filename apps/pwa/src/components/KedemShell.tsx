@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bell, BookOpen, Sun, User } from 'lucide-react';
-import { getLiturgicalDay } from '@kedem/shared';
+import { getLiturgicalDay, type LiturgicalDay } from '@kedem/shared';
 import {
   createDefaultPrefs,
   ensureStarterVerses,
@@ -24,7 +24,27 @@ export function KedemShell() {
   const [prefs, setPrefs] = useState<LocalReminderPrefs>(() => createDefaultPrefs());
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [checkInOpen, setCheckInOpen] = useState(false);
-  const liturgy = useMemo(() => getLiturgicalDay(new Date()), []);
+  const [liturgy, setLiturgy] = useState<LiturgicalDay>(() => getLiturgicalDay(new Date()));
+
+  useEffect(() => {
+    const syncDateIfChanged = () => {
+      const next = getLiturgicalDay(new Date());
+      setLiturgy((prev) => (prev.isoDate === next.isoDate ? prev : next));
+    };
+    const onVisibility = () => {
+      if (document.visibilityState !== 'hidden') {
+        syncDateIfChanged();
+      }
+    };
+    window.addEventListener('focus', syncDateIfChanged);
+    document.addEventListener('visibilitychange', onVisibility);
+    const interval = window.setInterval(syncDateIfChanged, 60_000);
+    return () => {
+      window.removeEventListener('focus', syncDateIfChanged);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(interval);
+    };
+  }, []);
 
   useEffect(() => {
     void ensureStarterVerses();
@@ -81,6 +101,7 @@ export function KedemShell() {
             selectedThemes={prefs.selectedThemes}
             userName={prefs.userName}
             christianTradition={prefs.christianTradition}
+            installId={prefs.installId}
             onChangeViewMode={(liturgyViewMode) => void handleSavePrefs({ ...prefs, liturgyViewMode })}
             onOpenCheckIn={() => setCheckInOpen(true)}
           />

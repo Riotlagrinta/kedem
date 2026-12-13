@@ -191,6 +191,27 @@ describe('PWA — Recherche, Auth JWT, Détection Push iOS & Validation Zod', ()
     );
     expect(picked).toEqual({ verseRef: 'HEB:11:1', themeId: 'foi' });
 
+    // Déduplication 24h : exclut les références déjà reçues
+    const dedupPicked = pickThemeVerseRef(
+      [
+        { verseRef: 'JHN:14:27', themeId: 'paix' },
+        { verseRef: 'PHP:4:7', themeId: 'paix' },
+      ],
+      ['paix'],
+      0,
+      new Set(['JHN:14:27']),
+    );
+    expect(dedupPicked).toEqual({ verseRef: 'PHP:4:7', themeId: 'paix' });
+
+    // Si toutes les références du thème ont déjà été envoyées dans les 24h, retombe sur le pool du thème
+    const fallbackPicked = pickThemeVerseRef(
+      [{ verseRef: 'JHN:14:27', themeId: 'paix' }],
+      ['paix'],
+      0,
+      new Set(['JHN:14:27']),
+    );
+    expect(fallbackPicked).toEqual({ verseRef: 'JHN:14:27', themeId: 'paix' });
+
     const payload = buildPushNotificationPayload(
       { kind: 'prayer', slot: { key: 'angelus12', time: '12:00', label: 'Angélus de midi' } },
       {

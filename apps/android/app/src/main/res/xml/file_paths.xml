@@ -3,4 +3,7 @@
     <cache-path
         name="updates"
         path="updates/" />
+    <cache-path
+        name="status_cards"
+        path="status_cards/" />
 </paths>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kedem-shell-v4';
+const CACHE_NAME = 'kedem-shell-v5';
 const SHELL_URLS = ['/', '/app', '/icon-192.png', '/apple-touch-icon.png', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -31,14 +31,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigations / pages HTML : Network-First pour recevoir les mises à jour Vercel automatiquement,
-  // avec repli immédiat sur le cache hors-ligne.
-  const isNavigation =
+  // Navigations / pages HTML + données quotidiennes dynamiques (lectionnaire & thèmes) : Network-First
+  // pour recevoir les mises à jour et rotations automatiquement avec repli hors-ligne.
+  const isNetworkFirst =
     request.mode === 'navigate' ||
     url.pathname === '/' ||
-    url.pathname === '/app';
+    url.pathname === '/app' ||
+    url.pathname === '/bible/lectionary.json' ||
+    url.pathname === '/bible/themes.json';
 
-  if (isNavigation) {
+  if (isNetworkFirst) {
     event.respondWith(
       fetch(request)
         .then((response) => {
@@ -87,18 +89,28 @@ self.addEventListener('push', (event) => {
   }
 
   event.waitUntil(
-    self.registration
-      .showNotification(payload.title, {
-        body: payload.body,
-        icon: '/icon-192.png',
-        data: { url: payload.url },
-      })
-      .catch(() =>
-        self.registration.showNotification(payload.title, {
+    Promise.all([
+      self.registration
+        .showNotification(payload.title, {
           body: payload.body,
+          icon: '/icon-192.png',
           data: { url: payload.url },
-        }),
-      ),
+        })
+        .catch(() =>
+          self.registration.showNotification(payload.title, {
+            body: payload.body,
+            data: { url: payload.url },
+          }),
+        ),
+      self.clients
+        .matchAll({ type: 'window', includeUncontrolled: true })
+        .then((clients) => {
+          for (const client of clients) {
+            client.postMessage({ type: 'KEDEM_PUSH_RECEIVED', payload });
+          }
+        })
+        .catch(() => undefined),
+    ]),
   );
 });
 

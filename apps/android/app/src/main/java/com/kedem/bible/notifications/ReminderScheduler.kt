@@ -11,6 +11,9 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.kedem.bible.MainActivity
+import com.kedem.bible.data.BibleDatabaseHelper
+import com.kedem.bible.domain.EmotionalPrefsStore
+import java.time.LocalDate
 import java.util.Calendar
 
 enum class PrayerSlot(val requestCode: Int, val hour: Int, val minute: Int, val labelFr: String, val defaultBody: String) {
@@ -98,15 +101,31 @@ object ReminderScheduler {
         }
         context.startActivity(intent)
     }
-}
 
-class ReminderReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        ReminderScheduler.ensureNotificationChannel(context)
-        val title = intent.getStringExtra("extra_title") ?: "Kédem — Parole du jour"
-        val body = intent.getStringExtra("extra_body") ?: "Ouvrez Kédem pour méditer l’Évangile du jour."
-        val slotOrdinal = intent.getIntExtra("extra_slot", 0)
-        val slot = PrayerSlot.entries.getOrElse(slotOrdinal) { PrayerSlot.MORNING }
+    fun dispatchAndRecordNotification(
+        context: Context,
+        slot: PrayerSlot,
+        fallbackTitle: String = "Kédem — ${slot.labelFr}",
+        fallbackBody: String = slot.defaultBody,
+    ): ReceivedNotificationItem {
+        ensureNotificationChannel(context)
+        val today = LocalDate.now().toString()
+        val verse = try {
+            val themes = EmotionalPrefsStore(context).loadProfile().selectedThemes
+            BibleDatabaseHelper(context).getThemedVerseForDate(
+                themes,
+                "$today-${slot.name}-${System.currentTimeMillis() / 60000L}",
+            )
+        } catch (_: Exception) {
+            null
+        }
+
+        val title = if (verse != null) {
+            "Kédem • ${verse.bookName} ${verse.chapter}, ${verse.verse}"
+        } else {
+            fallbackTitle
+        }
+        val body = verse?.text ?: fallbackBody
 
         val openAppIntent = Intent(context, MainActivity::class.java)
         val contentIntent = PendingIntent.getActivity(
@@ -116,7 +135,7 @@ class ReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentTitle(title)
             .setContentText(body)
@@ -128,6 +147,31 @@ class ReminderReceiver : BroadcastReceiver() {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(2000 + slot.requestCode, notification)
 
+        val item = ReceivedNotificationItem(
+            id = "android-${slot.requestCode}-${System.currentTimeMillis()}",
+            kind = if (verse != null) "verse" else "prayer",
+            title = title,
+            body = body,
+            verseRef = verse?.let { "${it.bookCode} ${it.chapter}:${it.verse}" },
+            bookName = verse?.bookName,
+            chapterNumber = verse?.chapter,
+            verseNumber = verse?.verse,
+            verseText = verse?.text,
+            sentAtMs = System.currentTimeMillis(),
+        )
+        NotificationHistoryStore.save(context, item)
+        return item
+    }
+}
+
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val title = intent.getStringExtra("extra_title") ?: "Kédem — Parole du jour"
+        val body = intent.getStringExtra("extra_body") ?: "Ouvrez Kédem pour méditer l’Évangile du jour."
+        val slotOrdinal = intent.getIntExtra("extra_slot", 0)
+        val slot = PrayerSlot.entries.getOrElse(slotOrdinal) { PrayerSlot.MORNING }
+
+        ReminderScheduler.dispatchAndRecordNotification(context, slot, title, body)
         ReminderScheduler.scheduleSlot(context, slot)
     }
 }

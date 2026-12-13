@@ -154,18 +154,24 @@ export function evaluateDispatchAction(
   return elapsedMinutes >= minInterval ? { kind: 'verse' } : null;
 }
 
-/** Choisit une référence thématique adaptée aux thèmes de l'utilisateur. */
+/** Choisit une référence thématique adaptée aux thèmes de l'utilisateur en évitant les doublons récents. */
 export function pickThemeVerseRef(
   themeRefs: readonly ThemeVerseRef[],
   selectedThemes: readonly string[],
   randomValue: number = Math.random(),
+  excludeRefs?: ReadonlySet<string>,
 ): ThemeVerseRef | null {
   if (themeRefs.length === 0) return null;
   const preferred =
     selectedThemes.length > 0
       ? themeRefs.filter((entry) => selectedThemes.includes(entry.themeId))
       : [];
-  const pool = preferred.length > 0 ? preferred : themeRefs;
+  const basePool = preferred.length > 0 ? preferred : themeRefs;
+  const freshPool =
+    excludeRefs && excludeRefs.size > 0
+      ? basePool.filter((entry) => !excludeRefs.has(entry.verseRef))
+      : basePool;
+  const pool = freshPool.length > 0 ? freshPool : basePool;
   const index = Math.min(pool.length - 1, Math.max(0, Math.floor(randomValue * pool.length)));
   return pool[index];
 }

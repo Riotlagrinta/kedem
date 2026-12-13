@@ -19,6 +19,7 @@ import {
   type ResolvedReading,
 } from '@/lib/db';
 import { DailyCommentsSection } from './DailyCommentsSection';
+import { Received24hSection } from './Received24hSection';
 import { ShareCardModal } from './ShareCardModal';
 
 interface TodayTabProps {
@@ -29,6 +30,7 @@ interface TodayTabProps {
   selectedThemes: readonly ThemeId[];
   userName?: string;
   christianTradition?: ChristianTraditionId;
+  installId: string;
   onChangeViewMode: (mode: 'gospel_only' | 'full_missal') => void;
   onOpenCheckIn: () => void;
 }
@@ -55,6 +57,7 @@ export function TodayTab({
   selectedThemes,
   userName,
   christianTradition,
+  installId,
   onChangeViewMode,
   onOpenCheckIn,
 }: TodayTabProps) {
@@ -65,13 +68,15 @@ export function TodayTab({
 
   useEffect(() => {
     let active = true;
-    void loadLectionaryReadings(liturgy.cycleKey, liturgy.season, language).then((res) => {
-      if (active) setReadings(res);
-    });
+    void loadLectionaryReadings(liturgy.cycleKey, liturgy.season, language, liturgy.isoDate).then(
+      (res) => {
+        if (active) setReadings(res);
+      },
+    );
     return () => {
       active = false;
     };
-  }, [liturgy.cycleKey, liturgy.season, language]);
+  }, [liturgy.cycleKey, liturgy.season, language, liturgy.isoDate]);
 
   useEffect(() => {
     let active = true;
@@ -293,6 +298,11 @@ export function TodayTab({
           );
         })
       )}
+
+      <Received24hSection
+        installId={installId}
+        onShareStatus={(payload) => setShareModalData(payload)}
+      />
 
       <DailyCommentsSection liturgyDate={liturgy.isoDate} />
 

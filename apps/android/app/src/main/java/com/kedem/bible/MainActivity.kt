@@ -60,6 +60,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +81,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.kedem.bible.data.BibleDatabaseHelper
@@ -95,8 +99,11 @@ import com.kedem.bible.domain.LiturgicalDay
 import com.kedem.bible.domain.SpiritualProfile
 import com.kedem.bible.domain.LiturgicalEngine
 import com.kedem.bible.domain.Testament
+import com.kedem.bible.notifications.NotificationHistoryStore
 import com.kedem.bible.notifications.PrayerSlot
+import com.kedem.bible.notifications.ReceivedNotificationItem
 import com.kedem.bible.notifications.ReminderScheduler
+import com.kedem.bible.share.StatusCardSharer
 import com.kedem.bible.ui.SpiritualOnboardingWizard
 import com.kedem.bible.ui.theme.AmbianceMode
 import com.kedem.bible.ui.theme.KedemTheme
@@ -171,15 +178,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
     val updateState: StateFlow<UpdateUiState> = _updateState
 
+    private val _received24h = MutableStateFlow<List<ReceivedNotificationItem>>(
+        NotificationHistoryStore.load24h(application),
+    )
+    val received24h: StateFlow<List<ReceivedNotificationItem>> = _received24h
+
     init {
         val day = _liturgicalDay.value
         viewModelScope.launch(Dispatchers.IO) {
-            _lectionary.value = dbHelper.getLectionaryForDay(day.cycleKey, day.season)
+            _lectionary.value = dbHelper.getLectionaryForDay(day.cycleKey, day.season, day.date.toString())
             _userStates.value = userDb.getAllStates()
         }
         loadHeartVerse()
         loadBook("JHN")
         checkForUpdate(silent = true)
+    }
+
+    fun refreshDailyState() {
+        val app = getApplication<Application>()
+        val latest = LiturgicalEngine.getLiturgicalDay()
+        if (latest.date != _liturgicalDay.value.date) {
+            _liturgicalDay.value = latest
+            viewModelScope.launch(Dispatchers.IO) {
+                _lectionary.value = dbHelper.getLectionaryForDay(
+                    latest.cycleKey,
+                    latest.season,
+                    latest.date.toString(),
+                )
+            }
+            loadHeartVerse()
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _received24h.value = NotificationHistoryStore.load24h(app)
+        }
+    }
+
+    fun sendTestNotification() {
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            ReminderScheduler.dispatchAndRecordNotification(app, PrayerSlot.MORNING)
+            _received24h.value = NotificationHistoryStore.load24h(app)
+        }
     }
 
     private fun loadHeartVerse() {
@@ -305,7 +344,20 @@ fun KedemAppScreen(
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val spiritualProfile by viewModel.spiritualProfile.collectAsStateWithLifecycle()
     val heartVerse by viewModel.heartVerse.collectAsStateWithLifecycle()
+    val received24h by viewModel.received24h.collectAsStateWithLifecycle()
     var checkInOpen by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshDailyState()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Scaffold(
         bottomBar = {
@@ -362,8 +414,11 @@ fun KedemAppScreen(
                     lectionary = lectionary,
                     profile = spiritualProfile,
                     heartVerse = heartVerse,
+                    received24h = received24h,
+                    onRefresh24h = { viewModel.refreshDailyState() },
                     onOpenCheckIn = { checkInOpen = true },
                     onShareText = onShareText,
+                    onShareStatus = { text, ref -> StatusCardSharer.shareStatusCard(context, text, ref) },
                 )
                 1 -> BibleAndroidTab(
                     selectedBook = selectedBook,
@@ -376,7 +431,12 @@ fun KedemAppScreen(
                     onSaveNote = { ref, note -> viewModel.saveNote(ref, note) },
                     onShareText = onShareText,
                 )
-                2 -> RemindersAndroidTab()
+                2 -> RemindersAndroidTab(
+                    received24h = received24h,
+                    onRefresh24h = { viewModel.refreshDailyState() },
+                    onSendTestNotification = { viewModel.sendTestNotification() },
+                    onShareStatus = { text, ref -> StatusCardSharer.shareStatusCard(context, text, ref) },
+                )
                 else -> ProfileAndroidTab(
                     ambiance = ambiance,
                     onChangeAmbiance = { viewModel.setAmbiance(it) },
@@ -411,8 +471,11 @@ private fun TodayAndroidTab(
     lectionary: List<LectionaryBlock>,
     profile: SpiritualProfile,
     heartVerse: BibleVerseRow?,
+    received24h: List<ReceivedNotificationItem>,
+    onRefresh24h: () -> Unit,
     onOpenCheckIn: () -> Unit,
     onShareText: (String) -> Unit,
+    onShareStatus: (String, String) -> Unit,
 ) {
     var fullMissal by remember { mutableStateOf(false) }
     val visibleBlocks = if (fullMissal) lectionary else lectionary.filter { it.readingType == "gospel" }
@@ -477,13 +540,20 @@ private fun TodayAndroidTab(
                                 text = "— $refLabel",
                                 style = MaterialTheme.typography.bodySmall,
                             )
-                            OutlinedButton(
-                                onClick = {
-                                    onShareText("« ${heartVerse.text} »\n— $refLabel (Kédem)")
-                                },
-                            ) {
-                                Icon(Icons.Filled.Share, contentDescription = null)
-                                Text("Partager", modifier = Modifier.padding(start = 6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { onShareStatus(heartVerse.text, refLabel) },
+                                ) {
+                                    Text("Statut")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        onShareText("« ${heartVerse.text} »\n— $refLabel (Kédem)")
+                                    },
+                                ) {
+                                    Icon(Icons.Filled.Share, contentDescription = null)
+                                    Text("Partager", modifier = Modifier.padding(start = 6.dp))
+                                }
                             }
                         }
                     }
@@ -541,9 +611,104 @@ private fun TodayAndroidTab(
                         )
                         Text(text = textBody, style = MaterialTheme.typography.bodyLarge)
                         if (block.readingType == "gospel") {
-                            Button(onClick = { onShareText("${liturgy.titleFr} — ${block.refDisplayFr}\n$textBody\n— Kédem") }) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { onShareText("${liturgy.titleFr} — ${block.refDisplayFr}\n$textBody\n— Kédem") }) {
+                                    Icon(Icons.Filled.Share, contentDescription = null)
+                                    Text("Partager", modifier = Modifier.padding(start = 6.dp))
+                                }
+                                OutlinedButton(onClick = { onShareStatus(textBody, block.refDisplayFr) }) {
+                                    Text("Statut")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Received24hAndroidCard(
+                items = received24h,
+                onRefresh = onRefresh24h,
+                onShareStatus = onShareStatus,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Received24hAndroidCard(
+    items: List<ReceivedNotificationItem>,
+    onRefresh: () -> Unit,
+    onShareStatus: (String, String) -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Reçus ces dernières 24h", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Versets reçus conservés 24h pour publication en statut",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                OutlinedButton(onClick = onRefresh) {
+                    Text("Actualiser")
+                }
+            }
+
+            if (items.isEmpty()) {
+                Text(
+                    "Aucun verset reçu dans les dernières 24 heures.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                items.forEach { item ->
+                    val elapsedMin = ((System.currentTimeMillis() - item.sentAtMs) / 60_000L).coerceAtLeast(0L)
+                    val remainingH = ((24L * 60L - elapsedMin + 59L) / 60L).coerceAtLeast(1L)
+                    val timeAgo = when {
+                        elapsedMin < 1L -> "À l’instant"
+                        elapsedMin < 60L -> "Il y a $elapsedMin min"
+                        else -> "Il y a ${elapsedMin / 60L} h"
+                    }
+                    val ref = item.displayReference()
+                    val text = item.displayVerseText()
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = ref,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = "$timeAgo • ${remainingH}h rest.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                            Text("« $text »", style = MaterialTheme.typography.bodyMedium)
+                            Button(onClick = { onShareStatus(text, ref) }) {
                                 Icon(Icons.Filled.Share, contentDescription = null)
-                                Text("Partager", modifier = Modifier.padding(start = 6.dp))
+                                Text("Mettre en statut", modifier = Modifier.padding(start = 6.dp))
                             }
                         }
                     }
@@ -971,7 +1136,12 @@ private fun BibleAndroidTab(
 }
 
 @Composable
-private fun RemindersAndroidTab() {
+private fun RemindersAndroidTab(
+    received24h: List<ReceivedNotificationItem>,
+    onRefresh24h: () -> Unit,
+    onSendTestNotification: () -> Unit,
+    onShareStatus: (String, String) -> Unit,
+) {
     val context = LocalContext.current
     var enabledSlots by remember { mutableStateOf(setOf(PrayerSlot.MORNING, PrayerSlot.ANGELUS_NOON, PrayerSlot.NIGHT)) }
     var statusText by remember { mutableStateOf("Rappels hors-ligne prêts via AlarmManager.") }
@@ -987,54 +1157,85 @@ private fun RemindersAndroidTab() {
         }
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    LazyColumn(
+        contentPadding = PaddingValues(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("Rappels de prière hors-ligne", style = MaterialTheme.typography.titleMedium)
-            Text(statusText, style = MaterialTheme.typography.bodyMedium)
+        item {
+            Received24hAndroidCard(
+                items = received24h,
+                onRefresh = onRefresh24h,
+                onShareStatus = onShareStatus,
+            )
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("Rappels de prière hors-ligne", style = MaterialTheme.typography.titleMedium)
+                    Text(statusText, style = MaterialTheme.typography.bodyMedium)
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                PrayerSlot.entries.forEach { slot ->
-                    val active = enabledSlots.contains(slot)
-                    FilterChip(
-                        selected = active,
-                        onClick = {
-                            enabledSlots = if (active) {
-                                ReminderScheduler.cancelSlot(context, slot)
-                                enabledSlots - slot
-                            } else {
-                                enabledSlots + slot
-                            }
-                        },
-                        label = { Text("${slot.labelFr} (${"%02d".format(slot.hour)}:${"%02d".format(slot.minute)})") },
-                    )
-                }
-            }
-
-            Button(
-                onClick = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                    ) {
-                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        enabledSlots.forEach { ReminderScheduler.scheduleSlot(context, it) }
-                        statusText = "${enabledSlots.size} rappel(s) quotidien(s) programmé(s)."
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PrayerSlot.entries.forEach { slot ->
+                            val active = enabledSlots.contains(slot)
+                            FilterChip(
+                                selected = active,
+                                onClick = {
+                                    enabledSlots = if (active) {
+                                        ReminderScheduler.cancelSlot(context, slot)
+                                        enabledSlots - slot
+                                    } else {
+                                        enabledSlots + slot
+                                    }
+                                },
+                                label = { Text("${slot.labelFr} (${"%02d".format(slot.hour)}:${"%02d".format(slot.minute)})") },
+                            )
+                        }
                     }
-                },
-            ) {
-                Text("Enregistrer les rappels")
-            }
 
-            OutlinedButton(
-                onClick = { ReminderScheduler.openBatteryOptimizationGuide(context) },
-            ) {
-                Text("Exclure de l’économiseur batterie (Tecno / Infinix / Xiaomi)")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    enabledSlots.forEach { ReminderScheduler.scheduleSlot(context, it) }
+                                    statusText = "${enabledSlots.size} rappel(s) quotidien(s) programmé(s)."
+                                }
+                            },
+                        ) {
+                            Text("Enregistrer les rappels")
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    onSendTestNotification()
+                                    statusText = "Notification de test envoyée et enregistrée (24h)."
+                                }
+                            },
+                        ) {
+                            Text("Tester")
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { ReminderScheduler.openBatteryOptimizationGuide(context) },
+                    ) {
+                        Text("Exclure de l’économiseur batterie (Tecno / Infinix / Xiaomi)")
+                    }
+                }
             }
         }
     }

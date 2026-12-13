@@ -58,6 +58,19 @@ export interface LocalReminderPrefs {
   faithVisions?: FaithVisionId[];
 }
 
+export interface ReceivedNotificationItem {
+  id: string;
+  kind: 'verse' | 'prayer';
+  title: string;
+  body: string;
+  verseRef?: string;
+  bookName?: string;
+  chapterNumber?: number;
+  verseNumber?: number;
+  verseText?: string;
+  sentAt: string;
+}
+
 interface KedemDBSchema extends DBSchema {
   verses: {
     key: string;
@@ -77,10 +90,17 @@ interface KedemDBSchema extends DBSchema {
     key: 'default';
     value: LocalReminderPrefs;
   };
+  receivedNotifications: {
+    key: string;
+    value: ReceivedNotificationItem;
+    indexes: {
+      'by-sentAt': string;
+    };
+  };
 }
 
 const DB_NAME = 'kedem-offline-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise: Promise<IDBPDatabase<KedemDBSchema>> | null = null;
 
@@ -98,6 +118,10 @@ export function getOfflineDB(): Promise<IDBPDatabase<KedemDBSchema>> {
         }
         if (!db.objectStoreNames.contains('settings')) {
           db.createObjectStore('settings', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('receivedNotifications')) {
+          const notifStore = db.createObjectStore('receivedNotifications', { keyPath: 'id' });
+          notifStore.createIndex('by-sentAt', 'sentAt', { unique: false });
         }
       },
     });
@@ -268,12 +292,12 @@ export interface ResolvedReading {
   verses: Verse[];
 }
 
-function seasonToFallbackKey(season: LiturgicalSeason): string {
+function seasonToPoolPrefix(season: LiturgicalSeason): string {
   switch (season) {
     case 'Avent':
       return 'SEASON_AVENT';
     case 'Noël':
-      return 'FIXED_12_25';
+      return 'SEASON_NOEL';
     case 'Carême':
       return 'SEASON_CAREME';
     case 'Pâques':
@@ -287,6 +311,7 @@ export async function loadLectionaryReadings(
   cycleKey: string,
   season: LiturgicalSeason,
   language: 'fr' | 'en',
+  isoDate?: string,
 ): Promise<ResolvedReading[]> {
   if (typeof fetch === 'undefined') return [];
   try {
@@ -296,8 +321,28 @@ export async function loadLectionaryReadings(
 
     let selected = all.filter((r) => r.cycleKey === cycleKey);
     if (selected.length === 0) {
-      const fallbackKey = seasonToFallbackKey(season);
-      selected = all.filter((r) => r.cycleKey === fallbackKey);
+      const prefix = seasonToPoolPrefix(season);
+      const poolKeys = Array.from(
+        new Set(
+          all
+            .filter(
+              (r) =>
+                r.cycleKey.startsWith(prefix) ||
+                (season === 'Noël' && r.cycleKey === 'FIXED_12_25'),
+            )
+            .map((r) => r.cycleKey),
+        ),
+      ).sort();
+
+      if (poolKeys.length > 0) {
+        const daySeed = isoDate ?? new Date().toISOString().slice(0, 10);
+        let hash = 0;
+        for (let i = 0; i < daySeed.length; i++) {
+          hash = (hash * 31 + daySeed.charCodeAt(i)) >>> 0;
+        }
+        const chosenKey = poolKeys[hash % poolKeys.length];
+        selected = all.filter((r) => r.cycleKey === chosenKey);
+      }
     }
 
     const resolved: ResolvedReading[] = [];
@@ -488,4 +533,91 @@ export async function loadPersonalizedVerseForDay(
   }
 
   return STARTER_VERSES[hash % STARTER_VERSES.length];
+}
+
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+
+/** Ajoute une notification reçue localement et purge celles de plus de 24h. */
+export async function saveLocalNotificationItem(item: ReceivedNotificationItem): Promise<void> {
+  const db = await getOfflineDB();
+  const cutoff = Date.now() - TWENTY_FOUR_HOURS_MS;
+  const tx = db.transaction('receivedNotifications', 'readwrite');
+  const existing = await tx.store.getAll();
+  for (const row of existing) {
+    const t = Date.parse(row.sentAt);
+    if (!Number.isFinite(t) || t < cutoff) {
+      await tx.store.delete(row.id);
+    }
+  }
+  await tx.store.put(item);
+  await tx.done;
+}
+
+/**
+ * Charge l'historique des versets & prières reçus dans les dernières 24h
+ * (fusionne Neon /api/push/history et cache local IndexedDB, puis purge > 24h).
+ */
+export async function loadNotificationHistory24h(
+  installId: string,
+): Promise<ReceivedNotificationItem[]> {
+  const cutoff = Date.now() - TWENTY_FOUR_HOURS_MS;
+
+  if (typeof fetch !== 'undefined' && installId.length >= 8) {
+    try {
+      const res = await fetch(`/api/push/history?installId=${encodeURIComponent(installId)}`);
+      if (res.ok) {
+        const data = (await res.json()) as {
+          items?: {
+            id: string;
+            kind: 'verse' | 'prayer';
+            title: string;
+            body: string;
+            verse_ref?: string | null;
+            book_name?: string | null;
+            chapter_number?: number | null;
+            verse_number?: number | null;
+            verse_text?: string | null;
+            sent_at: string;
+          }[];
+        };
+        if (Array.isArray(data.items) && data.items.length > 0) {
+          const db = await getOfflineDB();
+          const tx = db.transaction('receivedNotifications', 'readwrite');
+          for (const row of data.items) {
+            await tx.store.put({
+              id: row.id,
+              kind: row.kind,
+              title: row.title,
+              body: row.body,
+              verseRef: row.verse_ref ?? undefined,
+              bookName: row.book_name ?? undefined,
+              chapterNumber: row.chapter_number ?? undefined,
+              verseNumber: row.verse_number ?? undefined,
+              verseText: row.verse_text ?? undefined,
+              sentAt: row.sent_at,
+            });
+          }
+          await tx.done;
+        }
+      }
+    } catch {
+      // Hors-ligne : on lit le cache local IndexedDB ci-dessous
+    }
+  }
+
+  const db = await getOfflineDB();
+  const tx = db.transaction('receivedNotifications', 'readwrite');
+  const all = await tx.store.getAll();
+  const valid: ReceivedNotificationItem[] = [];
+  for (const row of all) {
+    const t = Date.parse(row.sentAt);
+    if (!Number.isFinite(t) || t < cutoff) {
+      await tx.store.delete(row.id);
+    } else {
+      valid.push(row);
+    }
+  }
+  await tx.done;
+
+  return valid.sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt));
 }

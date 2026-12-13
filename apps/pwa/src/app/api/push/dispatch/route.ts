@@ -13,6 +13,7 @@ import {
 } from '@/lib/push-scheduler';
 
 interface StoredSubscriptionRow extends PushSubscriptionScheduleRow {
+  install_id: string;
   endpoint: string;
   subscription_json: PushSubscription;
 }
@@ -41,8 +42,9 @@ async function resolveVerseForThemes(
   themeRefs: readonly ThemeVerseRef[],
   selectedThemes: readonly string[],
   bookCache: Map<string, Verse[]>,
+  excludeRefs?: ReadonlySet<string>,
 ): Promise<Verse> {
-  const picked = pickThemeVerseRef(themeRefs, selectedThemes);
+  const picked = pickThemeVerseRef(themeRefs, selectedThemes, Math.random(), excludeRefs);
   if (!picked) {
     return getFallbackStarterVerse();
   }
@@ -106,6 +108,7 @@ async function handleDispatch(req: NextRequest) {
   const rows = (await sql`
     SELECT
       id,
+      install_id,
       endpoint,
       subscription_json,
       verse_frequency,
@@ -119,6 +122,21 @@ async function handleDispatch(req: NextRequest) {
     WHERE is_active = true
       AND (verse_frequency > 0 OR jsonb_array_length(prayer_schedules_json) > 0)
   `) as StoredSubscriptionRow[];
+
+  // Nettoyage automatique de l'historique > 24h et récupération des versets récents (anti-doublon)
+  await sql`DELETE FROM public.push_notification_history WHERE sent_at < now() - interval '24 hours'`;
+  const recentRows = (await sql`
+    SELECT subscription_id, verse_ref
+    FROM public.push_notification_history
+    WHERE verse_ref IS NOT NULL AND sent_at >= now() - interval '24 hours'
+  `) as { subscription_id: string; verse_ref: string }[];
+
+  const recentBySub = new Map<string, Set<string>>();
+  for (const r of recentRows) {
+    const set = recentBySub.get(r.subscription_id) ?? new Set<string>();
+    set.add(r.verse_ref);
+    recentBySub.set(r.subscription_id, set);
+  }
 
   const now = new Date();
   const origin = req.nextUrl.origin;
@@ -140,13 +158,17 @@ async function handleDispatch(req: NextRequest) {
       continue;
     }
 
+    const excludeRefs = recentBySub.get(row.id);
     const verse = await resolveVerseForThemes(
       origin,
       themeRefs,
       Array.isArray(row.selected_themes) ? row.selected_themes : [],
       bookCache,
+      excludeRefs,
     );
-    const payload = JSON.stringify(buildPushNotificationPayload(action, verse));
+    const notification = buildPushNotificationPayload(action, verse);
+    const payload = JSON.stringify(notification);
+    const verseRef = `${verse.bookCode}:${verse.chapterNumber}:${verse.verseNumber}`;
 
     try {
       await webpush.sendNotification(row.subscription_json, payload, {
@@ -158,6 +180,24 @@ async function handleDispatch(req: NextRequest) {
         UPDATE public.push_subscriptions
         SET last_dispatched_at = now()
         WHERE id = ${row.id}::uuid
+      `;
+      await sql`
+        INSERT INTO public.push_notification_history (
+          subscription_id, install_id, kind, title, body, verse_ref,
+          book_name, chapter_number, verse_number, verse_text
+        )
+        VALUES (
+          ${row.id}::uuid,
+          ${row.install_id},
+          ${action.kind},
+          ${notification.title},
+          ${notification.body},
+          ${verseRef},
+          ${verse.bookName},
+          ${verse.chapterNumber},
+          ${verse.verseNumber},
+          ${verse.text}
+        )
       `;
     } catch (err: unknown) {
       failed++;
